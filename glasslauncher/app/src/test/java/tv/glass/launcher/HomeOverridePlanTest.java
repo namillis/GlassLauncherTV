@@ -128,18 +128,24 @@ public class HomeOverridePlanTest {
     // --- wantsKeyFiltering ---------------------------------------------------
 
     @Test public void wantsKeyFiltering_onlyWhenGlassIsNotHomeAndNoVolumePause() {
-        assertTrue(HomeOverridePlan.wantsKeyFiltering(false, false));
+        assertTrue(HomeOverridePlan.wantsKeyFiltering(false, false, false));
+        assertTrue(HomeOverridePlan.wantsKeyFiltering(false, false, true));
     }
 
-    @Test public void wantsKeyFiltering_offWhenGlassIsAlreadyHome() {
-        // The ADB setup case: Home already reaches Glass, so filtering would
-        // only cost volume holds.
-        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, false));
-        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, true));
+    @Test public void wantsKeyFiltering_offWhenGlassIsAlreadyHomeAndNoPanel() {
+        // The ADB setup case with hold-Home off: Home already reaches Glass,
+        // so filtering would only cost volume holds.
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, false, false));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, true, false));
+    }
+
+    @Test public void wantsKeyFiltering_onWhenGlassIsHomeButHoldHomePanelIsOn() {
+        assertTrue(HomeOverridePlan.wantsKeyFiltering(true, false, true));
     }
 
     @Test public void wantsKeyFiltering_offDuringVolumePause() {
-        assertFalse(HomeOverridePlan.wantsKeyFiltering(false, true));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(false, true, false));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, true, true));
     }
 
     @Test public void shouldReclaim_ignoresTheVolumePause() {
@@ -147,25 +153,47 @@ public class HomeOverridePlanTest {
         // state, so the reclaim keeps working while filtering is paused.
         boolean glassIsHome = false;
         boolean volumePaused = true;
-        assertFalse(HomeOverridePlan.wantsKeyFiltering(glassIsHome, volumePaused));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(glassIsHome, volumePaused, false));
         assertTrue(HomeOverridePlan.shouldReclaim(HomeOverridePlan.GOOGLE_TV_LAUNCHER,
                 !glassIsHome, 10_000, 10_000, SUPPRESS));
     }
 
+    // --- homeKeyEngaged / long press while held ------------------------------
+
+    @Test public void homeKeyEngaged_byOverrideOrPanel() {
+        assertTrue(HomeOverridePlan.homeKeyEngaged(false, false));
+        assertTrue(HomeOverridePlan.homeKeyEngaged(true, true));
+        assertFalse(HomeOverridePlan.homeKeyEngaged(true, false));
+    }
+
+    @Test public void decideKey_upAfterTheHeldTimerRanIsOnlySwallowed() {
+        assertEquals(HomeOverridePlan.KeyAction.CONSUME_HOLD,
+                HomeOverridePlan.decideKey(true, false, true, 900, LONG_PRESS, true));
+    }
+
+    @Test public void decideKey_longUpRunsLongPressIfTheTimerCouldNotRun() {
+        assertEquals(HomeOverridePlan.KeyAction.CONSUME_LONG,
+                HomeOverridePlan.decideKey(true, false, true, 900, LONG_PRESS, false));
+        assertEquals(HomeOverridePlan.KeyAction.CONSUME_SHORT,
+                HomeOverridePlan.decideKey(true, false, true, 100, LONG_PRESS, false));
+    }
+
     // --- status --------------------------------------------------------------
 
-    @Test public void status_alreadyHomeWinsRegardlessOfEnabled() {
+    @Test public void status_alreadyHomeUnlessTheServiceGivesHoldHome() {
         assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
-                HomeOverridePlan.status(true, true));
+                HomeOverridePlan.status(false, true, true));
         assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
-                HomeOverridePlan.status(false, true));
+                HomeOverridePlan.status(true, true, false));
+        assertEquals(HomeOverridePlan.Status.ON,
+                HomeOverridePlan.status(true, true, true));
     }
 
     @Test public void status_onWhenEnabledAndNotHome() {
-        assertEquals(HomeOverridePlan.Status.ON, HomeOverridePlan.status(true, false));
+        assertEquals(HomeOverridePlan.Status.ON, HomeOverridePlan.status(true, false, false));
     }
 
     @Test public void status_offWhenDisabledAndNotHome() {
-        assertEquals(HomeOverridePlan.Status.OFF, HomeOverridePlan.status(false, false));
+        assertEquals(HomeOverridePlan.Status.OFF, HomeOverridePlan.status(false, false, true));
     }
 }

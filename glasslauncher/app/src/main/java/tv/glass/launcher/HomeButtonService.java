@@ -18,37 +18,44 @@ import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
 /**
- * Optional Home-button override for Google TV / Android TV (issue #45).
+ * Optional Home-button service for Google TV / Android TV (issue #45).
  *
  * <p>On Google TV the remote's Home key always goes to Google's launcher, and
  * the only full fix is the one-time ADB setup ({@link GoogleTvSetup}). This
  * service is the no-ADB alternative: it filters the Home key and brings Glass
  * to the front, and as a fallback it reclaims the foreground when a stock
- * launcher window appears on boot, on wake, or from a HOME intent.
+ * launcher window appears on boot, on wake, or from a HOME intent. Holding
+ * Home opens the hold-Home Control Center ({@link HoldHomePanel}) over the
+ * current app, with or without the ADB setup.
  *
  * <p>Design notes, all load-bearing:
  * <ul>
- *   <li><b>No-op when Glass is already Home.</b> If Glass is the default Home
- *       (e.g. after the ADB setup) the override does nothing and key
- *       filtering stays off, so the two approaches never fight and volume
- *       holds are untouched. Filtering is requested at runtime only
- *       ({@link HomeOverridePlan#wantsKeyFiltering}); the config XML leaves
- *       it off.</li>
+ *   <li><b>Filtering only when needed.</b> Key filtering is requested at
+ *       runtime only ({@link HomeOverridePlan#wantsKeyFiltering}): while Glass
+ *       is not the default Home, or while the hold-Home setting is on, and not
+ *       during the volume pause. With Glass already Home and the setting off
+ *       (the ADB setup) the service does nothing and filtering stays off, so
+ *       the two approaches never fight and volume holds are untouched. The
+ *       config XML leaves filtering off.</li>
  *   <li><b>{@link #onKeyEvent} stays trivial.</b> Every key on the device
- *       passes through it while filtering is on. Any non-Home key returns
- *       immediately with no allocation and no binder call; Android disables a
- *       service that throws from a callback, so everything is wrapped.</li>
+ *       passes through it while filtering is on. Any key that isn't Home, and
+ *       isn't for an open panel, returns immediately with no allocation and no
+ *       binder call; Android disables a service that throws from a callback,
+ *       so everything is wrapped.</li>
  *   <li><b>Volume long-press.</b> On TV, key filtering makes the system handle
  *       volume itself and drop the event, which kills key auto-repeat (holding
  *       volume stops ramping). Matching Projectivy / CleanYourTV, a
  *       VOLUME_CHANGED broadcast pauses key filtering for a few seconds so a
- *       hold repeats; the window-state reclaim still works during the pause.</li>
+ *       hold repeats; the window-state reclaim still works during the pause.
+ *       While the panel is open there is no pause, because the panel gets its
+ *       arrow keys through filtering.</li>
  *   <li><b>No screen content.</b> {@code canRetrieveWindowContent=false} and
- *       {@code isAccessibilityTool=false} in the config XML; only the Home key
- *       and the foreground launcher package are read.</li>
+ *       {@code isAccessibilityTool=false} in the config XML; only the Home key,
+ *       the panel's keys while it is open, and the foreground launcher package
+ *       are read.</li>
  * </ul>
  */
-public final class HomeButtonService extends AccessibilityService {
+public final class HomeButtonService extends AccessibilityService implements HoldHomePanel.Actions {
 
     private static final String TAG = "GlassHomeBtn";
 
@@ -75,12 +82,23 @@ public final class HomeButtonService extends AccessibilityService {
      *  launcher window appears, after each Home press the service handles, and
      *  when {@link #refreshIfRunning()} is called; never inside a key callback. */
     private volatile boolean glassIsHome = false;
+    /** The "Hold Home for Control Center" setting, read with the default Home. */
+    private volatile boolean holdPanelOn = HoldHomePanel.DEFAULT_HOLD_HOME;
     /** True while key filtering is paused after a volume change. */
     private volatile boolean filteringPaused = false;
     /** Whether FLAG_REQUEST_FILTER_KEY_EVENTS is currently requested, so the
      *  service only calls setServiceInfo when the state actually changes. The
      *  config XML leaves the flag off, so filtering starts off. */
     private boolean filteringOn = false;
+
+    private HoldHomePanel panel;
+    /** A Home press is down and the service consumed its DOWN. */
+    private boolean homeHeld = false;
+    /** The long-press timer ran for the current Home press. */
+    private boolean longRan = false;
+    /** A key the panel used up on its DOWN; its UP is swallowed too, even if
+     *  the panel has closed since, so the app behind never sees half a press. */
+    private int swallowUpKey = -1;
 
     private long lastForwardTime = 0L;
     private long lastLongPressTime = 0L;
@@ -104,9 +122,20 @@ public final class HomeButtonService extends AccessibilityService {
         }
     };
 
-    /** Re-check whether Glass is the default Home and turn key filtering on
-     *  or off to match. Safe to call when the service is off. Call it after
-     *  anything in the app that can change the default Home. */
+    /** Home has been held for {@link #LONG_PRESS_MS}: open the panel now,
+     *  while it is still held, the way tvOS opens its Control Center. */
+    private final Runnable longPressTimer = new Runnable() {
+        @Override public void run() {
+            if (!homeHeld) return;
+            longRan = true;
+            doLongPressHome();
+        }
+    };
+
+    /** Re-check whether Glass is the default Home and the hold-Home setting,
+     *  and turn key filtering on or off to match. Safe to call when the
+     *  service is off. Call it after anything in the app that can change the
+     *  default Home or the setting. */
     static void refreshIfRunning() {
         HomeButtonService service = running;
         if (service != null) service.handler.post(service.refreshHome);
@@ -117,6 +146,7 @@ public final class HomeButtonService extends AccessibilityService {
         super.onServiceConnected();
         try {
             running = this;
+            panel = new HoldHomePanel(this, this);
             registerVolumeReceiver();
             refreshGlassIsHome();
             updateKeyFiltering();
@@ -130,16 +160,50 @@ public final class HomeButtonService extends AccessibilityService {
         try {
             if (event == null) return false;
             int keyCode = event.getKeyCode();
-            // Fast path: anything that is not Home is none of our business.
+            boolean isDown = event.getAction() == KeyEvent.ACTION_DOWN;
+
+            // The panel is open: it gets the remote's keys.
+            HoldHomePanel p = panel;
+            if (p != null && p.isShowing()) {
+                if (keyCode == KeyEvent.KEYCODE_HOME && !isDown && homeHeld) {
+                    // The UP of the press that opened the panel.
+                    endHomePress();
+                    return true;
+                }
+                if (keyCode == KeyEvent.KEYCODE_HOME && isDown && event.getRepeatCount() > 0) {
+                    return true;   // the opening press, still held
+                }
+                boolean consume = HoldHomePanelModel.consumes(p.onKey(event));
+                if (consume && isDown) swallowUpKey = keyCode;
+                if (!isDown && keyCode == swallowUpKey) swallowUpKey = -1;
+                if (!p.isShowing()) updateKeyFiltering();
+                return consume;
+            }
+            if (!isDown && keyCode == swallowUpKey) {
+                swallowUpKey = -1;
+                return true;
+            }
+
+            // Fast path: anything else that is not Home is none of our business.
             if (keyCode != KeyEvent.KEYCODE_HOME) return false;
 
-            boolean isDown = event.getAction() == KeyEvent.ACTION_DOWN;
-            long heldMs = isDown ? 0L : event.getEventTime() - event.getDownTime();
+            if (isDown) {
+                if (!HomeOverridePlan.homeKeyEngaged(glassIsHome, holdPanelOn)) return false;
+                if (event.getRepeatCount() == 0) {
+                    homeHeld = true;
+                    longRan = false;
+                    handler.removeCallbacks(longPressTimer);
+                    if (holdPanelOn) handler.postDelayed(longPressTimer, LONG_PRESS_MS);
+                }
+                return true;
+            }
+            long heldMs = event.getEventTime() - event.getDownTime();
             HomeOverridePlan.KeyAction decision = HomeOverridePlan.decideKey(
-                    true, isDown, overrideActive(), heldMs, LONG_PRESS_MS);
+                    true, false, homeHeld, heldMs, LONG_PRESS_MS, longRan);
+            endHomePress();
             switch (decision) {
                 case CONSUME_SHORT:
-                    bringGlassForward();
+                    bringGlassForward(null);
                     // The default Home may have changed since the last check
                     // (e.g. chosen in system Settings). Re-check after the key,
                     // off the key path, so filtering turns off if it is no
@@ -162,6 +226,12 @@ public final class HomeButtonService extends AccessibilityService {
         }
     }
 
+    private void endHomePress() {
+        homeHeld = false;
+        longRan = false;
+        handler.removeCallbacks(longPressTimer);
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         try {
@@ -180,7 +250,7 @@ public final class HomeButtonService extends AccessibilityService {
             // brings Glass back.
             if (HomeOverridePlan.shouldReclaim(pkgName, overrideActive(),
                     now - lastForwardTime, now - lastLongPressTime, SUPPRESS_MS)) {
-                bringGlassForward();
+                bringGlassForward(null);
             }
         } catch (Throwable t) {
             Log.w(TAG, "onAccessibilityEvent", t);
@@ -189,7 +259,7 @@ public final class HomeButtonService extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
-        // Nothing to interrupt — this service renders no feedback.
+        // Nothing to interrupt — this service renders no spoken feedback.
     }
 
     @Override
@@ -204,47 +274,86 @@ public final class HomeButtonService extends AccessibilityService {
         super.onDestroy();
     }
 
-    /** The override is engaged whenever Glass is not the default Home. The
-     *  volume pause only turns key filtering off; it does not disengage the
-     *  window-event reclaim. */
+    /** The Home override is engaged whenever Glass is not the default Home.
+     *  The volume pause only turns key filtering off; it does not disengage
+     *  the window-event reclaim. */
     private boolean overrideActive() {
         return !glassIsHome;
     }
 
+    private boolean panelShowing() {
+        HoldHomePanel p = panel;
+        return p != null && p.isShowing();
+    }
+
+    // ------------------------------------------------------- HoldHomePanel.Actions
+
+    @Override
+    public void openGlass(String request) {
+        bringGlassForward(request);
+    }
+
+    @Override
+    public void sleep() {
+        boolean slept = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // On TV this puts the device to sleep (PowerManager.goToSleep in
+            // the system's accessibility action), which HDMI-CEC passes on.
+            slept = performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN);
+        }
+        if (!slept) Log.w(TAG, "sleep: global action refused");
+        updateKeyFiltering();
+    }
+
     /** Bring Glass to the front with a real MAIN+HOME intent so the activity's
      *  own onNewIntent handling — including the "Home opens all apps" option —
-     *  behaves exactly as it does when Glass is the default Home. */
-    private void bringGlassForward() {
+     *  behaves exactly as it does when Glass is the default Home. A panel
+     *  button adds {@link HoldHomePanel#EXTRA_OPEN} to say what to open. */
+    private void bringGlassForward(String request) {
         lastForwardTime = SystemClock.uptimeMillis();
+        HoldHomePanel p = panel;
+        if (p != null) p.hideNow();
         try {
             Intent intent = new Intent(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_HOME)
                     .setComponent(new ComponentName(this, LauncherActivity.class))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (request != null) intent.putExtra(HoldHomePanel.EXTRA_OPEN, request);
             startActivity(intent);
         } catch (Throwable t) {
             Log.w(TAG, "bringGlassForward", t);
         }
+        updateKeyFiltering();
     }
 
-    /** Long-press Home. A consumed DOWN cannot be handed back to the system, so
-     *  the stock launcher's long-press panel cannot be reproduced directly;
-     *  Recents is a useful, documented stand-in. This is the most likely thing
-     *  to tweak after on-device review. */
+    /** Long-press Home: the hold-Home panel when the setting is on, else
+     *  Recents. A consumed DOWN cannot be handed back to the system, so the
+     *  stock launcher's own long-press panel cannot be reproduced directly. */
     private void doLongPressHome() {
         lastLongPressTime = SystemClock.uptimeMillis();
+        HoldHomePanel p = panel;
+        if (holdPanelOn && p != null) {
+            // A volume pause would hand the panel's arrow keys to the app.
+            handler.removeCallbacks(resumeFiltering);
+            filteringPaused = false;
+            updateKeyFiltering();
+            p.show();
+            return;
+        }
         try {
             if (!performGlobalAction(GLOBAL_ACTION_RECENTS)) {
-                bringGlassForward();
+                bringGlassForward(null);
             }
         } catch (Throwable t) {
-            bringGlassForward();
+            bringGlassForward(null);
         }
     }
 
     private void onVolumeChanged() {
-        // Nothing to pause when filtering isn't needed (Glass is Home).
-        if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false)) return;
+        // Nothing to pause when filtering isn't needed, and no pause while
+        // the panel is open: it needs the arrow keys.
+        if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false, holdPanelOn)) return;
+        if (panelShowing()) return;
         filteringPaused = true;
         updateKeyFiltering();
         handler.removeCallbacks(resumeFiltering);
@@ -255,7 +364,8 @@ public final class HomeButtonService extends AccessibilityService {
      *  says so. Off takes the service off the key-event path entirely, which is
      *  what keeps volume holds repeating. */
     private void updateKeyFiltering() {
-        boolean want = HomeOverridePlan.wantsKeyFiltering(glassIsHome, filteringPaused);
+        boolean want = HomeOverridePlan.wantsKeyFiltering(glassIsHome,
+                filteringPaused && !panelShowing(), holdPanelOn) || panelShowing();
         if (want == filteringOn) return;
         try {
             AccessibilityServiceInfo info = getServiceInfo();
@@ -283,6 +393,12 @@ public final class HomeButtonService extends AccessibilityService {
         } catch (Throwable t) {
             // Keep the last known value; never let this crash a callback.
         }
+        try {
+            holdPanelOn = getSharedPreferences(HoldHomePanel.PREFS, MODE_PRIVATE)
+                    .getBoolean(HoldHomePanel.KEY_HOLD_HOME, HoldHomePanel.DEFAULT_HOLD_HOME);
+        } catch (Throwable t) {
+            // Keep the last known value.
+        }
         updateKeyFiltering();
     }
 
@@ -302,8 +418,11 @@ public final class HomeButtonService extends AccessibilityService {
     private void cleanup() {
         if (running == this) running = null;
         try {
+            HoldHomePanel p = panel;
+            if (p != null) p.hideNow();
             handler.removeCallbacks(resumeFiltering);
             handler.removeCallbacks(refreshHome);
+            handler.removeCallbacks(longPressTimer);
         } catch (Throwable ignored) {
             // no-op
         }

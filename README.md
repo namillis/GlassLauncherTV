@@ -125,9 +125,10 @@ remote's Home key through an optional accessibility service.
 2. Read the consent screen and choose **Continue**.
 3. On the accessibility screen, switch on **Glass Launcher – Home button**.
 
-Now a short Home press opens Glass. The service reads only the Home key and
-which launcher is in the foreground — never screen content or your activity in
-other apps — and you can turn it off any time on the same accessibility screen.
+Now a short Home press opens Glass. The service reads only the Home key,
+which launcher is in the foreground, and the arrow, OK and Back keys while the
+hold-Home bar is open — never screen content or your activity in other apps —
+and you can turn it off any time on the same accessibility screen.
 
 Trade-offs compared with the ADB setup:
 
@@ -141,8 +142,19 @@ Sideloaded builds on Android 13+ may show the accessibility toggle greyed out
 until you allow restricted settings for Glass Launcher (**Apps → Glass Launcher
 → ⋮ → Allow restricted settings**).
 
-Long-press Home currently opens Recents; this is the part most likely to change
-after on-device feedback.
+### Hold Home for Control Center
+
+With the service on, holding Home for half a second in any app shows a bar
+along the bottom of the screen: your home-row favorites (up to seven), then
+Home, Inputs (on TVs with inputs), Bluetooth, Sleep (Android 9+) and Settings.
+The app keeps playing behind it. Left and Right move, OK opens, and Back or
+Home closes it; volume and play/pause still reach the app. It closes by itself
+after 15 seconds without a key press.
+
+It works with the ADB setup too: there the service is only needed for this
+bar. Turn it off with **Hold Home for Control Center** on the Home button page;
+long-press Home then opens Recents, and with the ADB setup the service stops
+seeing keys at all.
 
 ## License
 
