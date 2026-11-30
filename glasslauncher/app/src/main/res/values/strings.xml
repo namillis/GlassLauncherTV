@@ -165,7 +165,7 @@
     <!-- Sideload-only Google TV setup. Commands run over the TV's own local
          ADB daemon after the user accepts Android's authorization dialog. -->
     <string name="google_tv_setup_title">Set up Glass Launcher as Home</string>
-    <string name="google_tv_setup_message">First enable Network debugging in Developer options. Then continue and accept the one-time debugging authorization prompt.\n\nGlass Launcher will become the system Home app and disable Google TV Home. This also removes the Google TV quick-settings sidebar. The change survives normal restarts.</string>
+    <string name="google_tv_setup_message">First enable Network debugging in Developer options. Then continue and accept the one-time debugging authorization prompt.\n\nGlass Launcher will become the system Home app and disable Google TV Home, which removes the Google TV quick-settings sidebar. It also turns on Usage access so Glass can list apps by recent and most used; that data stays on the TV. The change survives normal restarts.</string>
     <string name="google_tv_setup_confirm">Set up</string>
     <string name="google_tv_restore_title">Restore Google TV Home</string>
     <string name="google_tv_restore_message">This re-enables the Google TV launcher and setup packages. You may be asked which Home app to use the next time you press Home.</string>
@@ -187,7 +187,21 @@
     <string name="settings_desc_home_button_off">Opens the accessibility screen to switch it off</string>
     <string name="settings_home_button_already_home">Glass is already the default Home. The service is only needed to hold Home for Control Center.</string>
     <string name="settings_row_hold_home">Hold Home for Control Center</string>
-    <string name="settings_desc_hold_home">Your favorites and quick buttons over any app</string>
+    <string name="settings_desc_hold_home">Your apps and quick buttons over any app</string>
+    <string name="settings_row_bar_apps">Hold-Home apps</string>
+    <string name="settings_desc_bar_apps_recent">The apps you opened last</string>
+    <string name="settings_desc_bar_apps_favorites">Your home-row favorites</string>
+    <string name="settings_desc_bar_apps_most_used">The apps you used most in the last 30 days</string>
+    <string name="settings_desc_bar_apps_needs_access">Shows favorites until you allow Usage access with OK</string>
+    <string name="settings_row_all_apps_sort">Sort all apps</string>
+    <string name="settings_desc_all_apps_sort_custom">Your own order. Change it with Move</string>
+    <string name="settings_desc_all_apps_sort_recent">Last opened first, after favorites. Move needs Custom</string>
+    <string name="settings_desc_all_apps_sort_most_used">Most used in 30 days first, after favorites. Move needs Custom</string>
+    <string name="settings_desc_all_apps_sort_needs_access">Your order until you allow Usage access with OK</string>
+    <string name="settings_value_custom">Custom</string>
+    <string name="settings_value_recent">Recent</string>
+    <string name="settings_value_most_used">Most used</string>
+    <string name="settings_value_favorites">Favorites</string>
     <string name="settings_home_button_note_running">Google TV Home keeps running in the background, so there is no memory saving like the ADB setup.</string>
     <string name="settings_home_button_note_wallpaper">While Glass is not the default Home, the system wallpaper and pinned shortcuts do not apply.</string>
     <string name="home_button_status_not_needed">Not needed</string>
@@ -281,6 +295,8 @@
     <string name="bt_detail_press_button">Press a button on %s to reconnect it.</string>
     <string name="toast_no_settings">Cannot open settings</string>
     <string name="toast_no_app_info">Cannot open app info</string>
+    <string name="toast_no_usage_settings">Cannot open Usage access settings</string>
+    <string name="toast_move_needs_custom">To move apps into all apps, set Sort all apps to Custom</string>
     <string name="toast_app_unavailable">App not available</string>
     <string name="toast_input_unavailable">Can\'t switch to this input</string>
     <string name="toast_shortcut_added">Added %s</string>

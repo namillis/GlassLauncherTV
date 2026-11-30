@@ -475,6 +475,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private boolean wrapHomeRow = LayoutOptions.DEFAULT_WRAP_HOME_ROW;
     /** Pressing HOME while already on the home screen opens the app grid. */
     private boolean homeOpensAllApps = LayoutOptions.DEFAULT_HOME_OPENS_ALL_APPS;
+    /** All apps order: {@link AppUsage#SORT_CUSTOM} (the saved order, which
+     *  Move edits), Recent or Most used. A usage sort only changes what the
+     *  grid shows; {@link #appList} and the saved order stay as they are, so
+     *  Custom brings the user's order back. */
+    private int allAppsSort = AppUsage.SORT_CUSTOM;
+    /** Latest numbers from {@link UsageAccess}: null without Usage access,
+     *  before the first read, or when nothing uses them. UI thread only. */
+    private Map<String, AppUsage.Stat> usage;
+    /** Reads usage off the UI thread. One thread and one queue slot: a
+     *  refresh asked for while one is waiting would read the same data. */
+    private ThreadPoolExecutor usageExecutor;
     /** Dark tile behind custom icons that have transparency. Off draws the
      *  logo alone, with no focus shadow box (see {@link #freeFormTiles}). */
     private boolean customIconBackground = LayoutOptions.DEFAULT_CUSTOM_ICON_BACKGROUND;
@@ -1398,6 +1409,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void continueMoveInDrawer() {
         RecyclingShelfView s = shelf; AppDrawer d = drawer;
         if (singleRow || s == null || d == null || !s.reorderMode) return;
+        // The grid is in a usage order, where Move is off: the app stays in
+        // the home row, and a message says why.
+        if (allAppsUsageSorted()) {
+            showToast(getString(R.string.toast_move_needs_custom));
+            return;
+        }
         int idx = s.dragIndex;
         final AppInfo app = (idx >= 0 && idx < s.displayed.size()) ? s.displayed.get(idx) : null;
         s.exitReorderMode(true);
@@ -1417,7 +1434,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         resetHomeAlpha();   // clear any leftover alpha from an interrupted close-fade
         resolveHomeCount(visible.size());
         int hc = effectiveHomeCount(visible.size());
-        d.setApps(visible, hc);
+        d.setApps(allAppsOrder(visible, hc, usage), hc, usage);
         // The drawer's row 0 IS the home favourites row, so the focused home
         // cell maps 1:1 to a drawer index. Pressing DOWN drops the selector
         // into the drawer ONE ROW BELOW the favourite the user was on — the
@@ -2104,6 +2121,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         restartSlideshowTimer();
         slideshowRestartAdvanceOnce();
         scheduleIdleHide();
+        // Coming back from another app is when usage changed.
+        refreshUsage();
         // A shortcut pinned while we were paused: reload even if its
         // shortcut-changed callback never arrived.
         if (PinnedShortcuts.pendingHomeIdentity != null) pkgChangedWhilePaused = true;
@@ -2263,10 +2282,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     // ---------------------------------------------- HoldHomePanel.Source
 
-    @Override public List<AppInfo> panelFavorites() {
+    @Override public List<AppInfo> panelApps() {
         List<AppInfo> visible = buildVisibleList();
-        int n = Math.min(HoldHomePanelModel.MAX_FAVORITES, effectiveHomeCount(visible.size()));
-        return new ArrayList<>(visible.subList(0, Math.max(0, Math.min(n, visible.size()))));
+        return AppUsage.barApps(visible, effectiveHomeCount(visible.size()),
+                HoldHomePanelModel.MAX_FAVORITES, a -> a.packageName, usage, barApps());
+    }
+
+    @Override public void panelPrefetch() {
+        refreshUsage();
+    }
+
+    /** The hold-Home bar's apps setting: Recent (default), Favorites or Most
+     *  used. Recent and Most used show favorites until Usage access is on. */
+    private int barApps() {
+        return AppUsage.sanitizeBar(prefs.getInt(AppUsage.KEY_BAR_APPS, AppUsage.BAR_RECENT));
     }
 
     @Override public Bitmap panelBanner(AppInfo app, IconTarget target) {
@@ -2426,6 +2455,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         //      {@code destroyed} anyway — has already run by then).
         if (iconExecutor   != null) try { iconExecutor.shutdown(); } catch (Throwable ignored) { /* best-effort */ }
         if (appExecutor    != null) try { appExecutor .shutdown(); } catch (Throwable ignored) { /* best-effort */ }
+        if (usageExecutor  != null) try { usageExecutor.shutdownNow(); } catch (Throwable ignored) { /* best-effort */ }
         if (iconDiskCache  != null) iconDiskCache.beginShutdown();
         if (wallpaperCtl   != null) wallpaperCtl .beginShutdown();
         long deadlineNs = System.nanoTime()
@@ -3262,6 +3292,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         menuUninstall.setContentDescription(getString(
                 shortcutMode ? R.string.cd_remove_shortcut : R.string.cd_uninstall_app));
         menuAppInfo.setVisibility(inputMode || shortcutMode ? View.GONE : View.VISIBLE);
+        menuMove.setVisibility(host == null || host.menuAllowsMove() ? View.VISIBLE : View.GONE);
         cell.getLocationOnScreen(menuCellLoc);
         FrameLayout r = root; if (r == null) return;
         r.getLocationOnScreen(menuRootLoc);
@@ -4663,6 +4694,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             return dragIndex >= 0 && dragIndex < displayed.size()
                     && displayed.get(dragIndex).shortcutId != null;
         }
+        /** The home row always moves: the grid's usage order leaves it as is. */
+        @Override public boolean menuAllowsMove() { return true; }
         @Override public boolean menuAppHasCustomIcon() {
             AppInfo app = (dragIndex >= 0 && dragIndex < displayed.size())
                     ? displayed.get(dragIndex) : null;
@@ -6040,8 +6073,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         private boolean touchScrolling = false;
 
         /** Visible (non-hidden) app list — the drawer's rendering source of
-         *  truth, snapshotted from the activity on every {@link #setApps}. */
+         *  truth, snapshotted from the activity on every {@link #setApps}.
+         *  In a usage sort it is that order, not the saved one. */
         private final ArrayList<AppInfo> displayed = new ArrayList<>();
+        /** The usage {@link #displayed} was ordered with (see setApps). */
+        Map<String, AppUsage.Stat> shownUsage;
+        /** {@link #displayed} is in a usage order, so Move is off: it would
+         *  save this order over the user's custom one. */
+        boolean usageSorted;
 
         private final int cellW, cellH, sidePad, stride, rowGap, rowStride, topPad, bottomPad;
         private int gridLeft = 0;   // left edge of the centred grid block (rows 1+)
@@ -6203,13 +6242,18 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherActivity.this.showRenameDialog(app, true, idx);
         }
         @Override public void onMenuMove() {
-            if (!reorderMode) return;
+            if (!reorderMode || usageSorted) return;
             menuSelection = RecyclingShelfView.MENU_MOVE;
             enterActiveMove();   // Move confirm → stage 2 (2-D move)
         }
+        @Override public boolean menuAllowsMove() { return !usageSorted; }
 
-        void setApps(List<AppInfo> apps, int hcIgnored) {
+        /** @param apps what to show, already in display order
+         *  @param u    the usage that order came from, or null */
+        void setApps(List<AppInfo> apps, int hcIgnored, Map<String, AppUsage.Stat> u) {
             final int myGen = ++setAppsGen;
+            shownUsage = u;
+            usageSorted = LauncherActivity.this.allAppsUsageSorted(u);
             if (reorderMode) exitReorderMode(false);
             hideContextMenu();
             // See RecyclingShelfView.setApps for the full rationale: capture
@@ -6757,7 +6801,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherActivity.this.ensureMenuOverlay();
             syncReorderDimming();
             DrawerCell cv = attached.get(idx);
-            if (cv != null) LauncherActivity.this.showContextMenu(cv);
+            if (cv != null) {
+                LauncherActivity.this.showContextMenu(cv);
+                if (usageSorted) {
+                    // Move is hidden; start on the row above it instead.
+                    menuSelection = menuNavSel(RecyclingShelfView.MENU_MOVE, -1);
+                    updateMenuHighlight();
+                }
+            }
             post(() -> { DrawerCell c = attached.get(dragIndex);
                          if (c != null) LauncherActivity.this.positionRing(c); });
         }
@@ -6775,6 +6826,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
         /** Stage-2 entry: hide the menu; D-pad now performs 2-D moves. */
         private void enterActiveMove() {
+            if (usageSorted) return;
             moveActive = true;
             hideContextMenu();
             DrawerCell cv = attached.get(dragIndex);
@@ -6786,7 +6838,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
          *  as its first step. */
         void startMove(AppInfo app, int firstKey) {
             int idx = displayed.indexOf(app);
-            if (reorderMode || idx < 0) return;
+            if (reorderMode || idx < 0 || usageSorted) return;
             reorderMode   = true;
             moveActive    = true;
             dragIndex     = idx;
@@ -8168,7 +8220,60 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (hc > 0) s.focusedIndex = Math.min(s.focusedIndex, hc - 1);
         pushHomeRow(s, visible, hc);
         AppDrawer d = drawer;
-        if (d != null) d.setApps(visible, hc);
+        if (d != null) {
+            // An open grid keeps the usage it opened with, so a refresh that
+            // lands meanwhile can't reshuffle it under the cursor.
+            Map<String, AppUsage.Stat> u = d.getVisibility() == View.VISIBLE ? d.shownUsage : usage;
+            d.setApps(allAppsOrder(visible, hc, u), hc, u);
+        }
+    }
+
+    /** What the grid shows for {@code visible}: the list itself in Custom,
+     *  otherwise the top row as is and the rest by {@link #allAppsSort}. */
+    private List<AppInfo> allAppsOrder(List<AppInfo> visible, int hc,
+                                       Map<String, AppUsage.Stat> u) {
+        if (singleRow) return visible;
+        return AppUsage.allAppsOrder(visible, hc, a -> a.packageName, u, allAppsSort);
+    }
+
+    /** Whether the grid would show a usage order now. Move is off then, since
+     *  it saves the order on screen as the custom order. */
+    private boolean allAppsUsageSorted() {
+        return allAppsUsageSorted(usage);
+    }
+
+    private boolean allAppsUsageSorted(Map<String, AppUsage.Stat> u) {
+        return !singleRow && AppUsage.sortNeedsUsage(allAppsSort) && u != null;
+    }
+
+    /** Whether anything on screen or in the hold-Home bar uses usage data. */
+    private boolean usageWanted() {
+        return AppUsage.sortNeedsUsage(allAppsSort)
+                || (holdHomeOn() && AppUsage.barNeedsUsage(barApps()));
+    }
+
+    /** Read usage in the background and keep it for the next grid open and
+     *  hold-Home bar. Nothing is read when no setting uses it, and the
+     *  numbers are dropped then. */
+    private void refreshUsage() {
+        if (destroyed) return;
+        if (!usageWanted()) { usage = null; return; }
+        ThreadPoolExecutor ex = usageExecutor;
+        if (ex == null) {
+            ex = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS,
+                    new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.DiscardPolicy());
+            ex.allowCoreThreadTimeOut(true);
+            usageExecutor = ex;
+        }
+        final Context appCtx = getApplicationContext();
+        try {
+            ex.execute(() -> {
+                Map<String, AppUsage.Stat> fresh = UsageAccess.read(appCtx, System.currentTimeMillis());
+                uiHandler.post(() -> { if (!destroyed) usage = fresh; });
+            });
+        } catch (RuntimeException ignored) {
+            // Shut down: the activity is going away.
+        }
     }
 
     private AppInfo findAppByPackage(String pkg) {
@@ -8728,6 +8833,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             rows.add(onOffRow("home_opens_all_apps", R.string.settings_row_home_opens_all_apps,
                     R.string.settings_desc_home_opens_all_apps, homeOpensAllApps,
                     this::toggleHomeOpensAllApps).dimmed(singleRow));
+            rows.add(allAppsSortRow());
             return rows;
         }).icon(R.drawable.ic_cc_grid);
     }
@@ -8879,6 +8985,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     }));
             rows.add(onOffRow("hold_home", R.string.settings_row_hold_home,
                     R.string.settings_desc_hold_home, holdHomeOn(), this::toggleHoldHome));
+            rows.add(barAppsRow());
             if (!glassIsHome) {
                 rows.add(SettingsSheet.Row.info("home_button_note_running",
                         getString(R.string.settings_home_button_note_running)));
@@ -8924,6 +9031,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void toggleHoldHome() {
         prefs.edit().putBoolean(HoldHomePanel.KEY_HOLD_HOME, !holdHomeOn()).apply();
         HomeButtonService.refreshIfRunning();
+        refreshUsage();
         refreshSettingsRows();
     }
 
@@ -9383,6 +9491,71 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         homeOpensAllApps = !homeOpensAllApps;
         prefs.edit().putBoolean(KEY_HOME_OPENS_ALL_APPS, homeOpensAllApps).apply();
         refreshSettingsRows();
+    }
+
+    /** "Sort all apps": Custom, Recent or Most used. Without Usage access a
+     *  usage sort shows the custom order, and OK opens the access screen. */
+    private SettingsSheet.Row allAppsSortRow() {
+        int sort = allAppsSort;
+        boolean needsAccess = AppUsage.sortNeedsUsage(sort) && !UsageAccess.granted(this);
+        int value = sort == AppUsage.SORT_RECENT ? R.string.settings_value_recent
+                : sort == AppUsage.SORT_MOST_USED ? R.string.settings_value_most_used
+                : R.string.settings_value_custom;
+        int desc = needsAccess ? R.string.settings_desc_all_apps_sort_needs_access
+                : sort == AppUsage.SORT_RECENT ? R.string.settings_desc_all_apps_sort_recent
+                : sort == AppUsage.SORT_MOST_USED ? R.string.settings_desc_all_apps_sort_most_used
+                : R.string.settings_desc_all_apps_sort_custom;
+        SettingsSheet.Row row = new SettingsSheet.Row("all_apps_sort",
+                getString(R.string.settings_row_all_apps_sort))
+                .description(getString(desc))
+                .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
+                .dimmed(singleRow)
+                .onStep(this::stepAllAppsSort);
+        return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
+    }
+
+    private void stepAllAppsSort(int direction) {
+        allAppsSort = AppUsage.stepSort(allAppsSort, direction);
+        prefs.edit().putInt(AppUsage.KEY_ALL_APPS_SORT, allAppsSort).apply();
+        refreshUsage();
+        refreshSettingsRows();
+    }
+
+    /** "Hold-Home apps": Recent (default), Favorites or Most used. Without
+     *  Usage access the bar shows favorites, and OK opens the access screen. */
+    private SettingsSheet.Row barAppsRow() {
+        int source = barApps();
+        boolean needsAccess = AppUsage.barNeedsUsage(source) && !UsageAccess.granted(this);
+        int value = source == AppUsage.BAR_FAVORITES ? R.string.settings_value_favorites
+                : source == AppUsage.BAR_MOST_USED ? R.string.settings_value_most_used
+                : R.string.settings_value_recent;
+        int desc = needsAccess ? R.string.settings_desc_bar_apps_needs_access
+                : source == AppUsage.BAR_FAVORITES ? R.string.settings_desc_bar_apps_favorites
+                : source == AppUsage.BAR_MOST_USED ? R.string.settings_desc_bar_apps_most_used
+                : R.string.settings_desc_bar_apps_recent;
+        SettingsSheet.Row row = new SettingsSheet.Row("bar_apps",
+                getString(R.string.settings_row_bar_apps))
+                .description(getString(desc))
+                .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
+                .dimmed(!holdHomeOn())
+                .onStep(this::stepBarApps);
+        return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
+    }
+
+    private void stepBarApps(int direction) {
+        prefs.edit().putInt(AppUsage.KEY_BAR_APPS, AppUsage.stepBar(barApps(), direction)).apply();
+        refreshUsage();
+        refreshSettingsRows();
+    }
+
+    /** The system Usage access screen, where Glass is listed by name. */
+    private void openUsageAccessSettings() {
+        hideSettingsPanel();
+        try {
+            startActivity(UsageAccess.settingsIntent());
+        } catch (Exception e) {
+            showError(getString(R.string.toast_no_usage_settings));
+        }
     }
 
     /** Navigation only, so it applies at once instead of on sheet close. */
@@ -10269,6 +10442,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 wrapHomeRow,
                 customIconBackground,
                 homeOpensAllApps,
+                allAppsSort,
                 prefs.getString(KEY_CUSTOM_NAMES, ""));
         List<String> identities = new ArrayList<>(appList.size());
         for (int i = 0, n = appList.size(); i < n; i++) identities.add(appList.get(i).packageName);
@@ -10417,6 +10591,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     homeOpensAllApps ? 1 : 0) != 0;
             ed.putBoolean(KEY_HOME_OPENS_ALL_APPS, homeOpensAllApps);
         }
+        if (p.has(SettingsBackup.K_ALL_APPS_SORT)) {
+            allAppsSort = AppUsage.sanitizeSort(
+                    p.intVal(SettingsBackup.K_ALL_APPS_SORT, allAppsSort));
+            ed.putInt(AppUsage.KEY_ALL_APPS_SORT, allAppsSort);
+        }
         if (p.has(SettingsBackup.K_WRAP_HOME_ROW)) {
             wrapHomeRow = p.intVal(SettingsBackup.K_WRAP_HOME_ROW, wrapHomeRow ? 1 : 0) != 0;
             ed.putBoolean(KEY_WRAP_HOME_ROW, wrapHomeRow);
@@ -10458,6 +10637,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
         // Converge the on-disk order cache with the restored order.
         saveOrder();
+        refreshUsage();   // a restored usage sort needs data for the next grid open
 
         if (applyClock) {
             clockMode = cm;
@@ -11412,6 +11592,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         wrapHomeRow = prefs.getBoolean(KEY_WRAP_HOME_ROW, LayoutOptions.DEFAULT_WRAP_HOME_ROW);
         homeOpensAllApps = prefs.getBoolean(
                 KEY_HOME_OPENS_ALL_APPS, LayoutOptions.DEFAULT_HOME_OPENS_ALL_APPS);
+        allAppsSort = AppUsage.sanitizeSort(
+                prefs.getInt(AppUsage.KEY_ALL_APPS_SORT, AppUsage.SORT_CUSTOM));
         layoutApplyPending = false;
     }
 

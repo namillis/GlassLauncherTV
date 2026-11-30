@@ -55,4 +55,8 @@ interface ReorderHost {
     /** {@code true} when the selected entry is a pinned shortcut. Uninstall
      *  becomes Remove (unpin) and App info is hidden. */
     boolean menuAppIsShortcut();
+
+    /** {@code false} hides Move: the app grid is in a Recent or Most used
+     *  order, which Move would otherwise save as the custom order. */
+    boolean menuAllowsMove();
 }

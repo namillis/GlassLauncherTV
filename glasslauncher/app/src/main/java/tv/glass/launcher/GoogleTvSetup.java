@@ -165,12 +165,12 @@ final class GoogleTvSetup {
     }
 
     /**
-     * @param ignoreFirstFailure setup's first set-home command is deliberately
-     *                           best effort; it is repeated after package disable.
+     * @param setupSteps the commands are {@link GoogleTvSetupPlan#setupCommands},
+     *                   whose best-effort steps may fail without failing setup.
      * @return the first required-command failure, or {@code null}.
      */
     private static String execute(Context context, List<String> commands,
-                                  boolean ignoreFirstFailure) {
+                                  boolean setupSteps) {
         try (Dadb dadb = connect(context)) {
             String firstFailure = null;
             for (int i = 0; i < commands.size(); i++) {
@@ -179,7 +179,8 @@ final class GoogleTvSetup {
                 String output = response.getAllOutput() == null
                         ? "" : response.getAllOutput().trim();
                 if (!GoogleTvSetupPlan.responseLooksSuccessful(response.getExitCode(), output)
-                        && !(ignoreFirstFailure && i == 0)) {
+                        && !(setupSteps
+                                && GoogleTvSetupPlan.setupStepIsBestEffort(i, commands.size()))) {
                     firstFailure = "Command failed: " + command
                             + (output.isEmpty() ? "" : "\n" + output);
                     break;
