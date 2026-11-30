@@ -29,6 +29,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   on the Home button page (long-press Home then opens Recents). Its app cards
   are there even when Glass's home screen isn't running, such as right after
   an update: the service then reads the app list Glass saved.
+- **Button shortcuts in any app.** A new **Works in any app** row on the
+  Button shortcuts page (off by default) lets assigned color, menu and subtitle
+  buttons open their app from any app, through the Home button service.
+  Unassigned buttons still reach the app in front, and on Glass's own screen
+  the shortcuts work as before. The consent screen and service description
+  now say the service reads the assigned buttons when this is on.
 - **Recent and Most used.** The hold-Home bar now shows your most recent
   apps by default, with Favorites and Most used (the last 30 days) as
   options under **Hold-Home apps**. **Sort all apps** on the Apps page lists

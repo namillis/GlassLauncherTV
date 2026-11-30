@@ -43,6 +43,9 @@ import java.util.concurrent.TimeUnit;
  * {@link AppLaunch}. Apps installed since Glass last ran are missing until it
  * runs again, as on the home screen's first frame.
  *
+ * <p>The service also opens Button shortcuts' apps from other apps through
+ * it ({@link #appFor}), whether or not the home screen is running.
+ *
  * <p>Main thread, except reading and drawing, which run on one background
  * thread.
  */
@@ -75,8 +78,10 @@ final class BarAppSource implements HoldHomePanel.Source {
 
     /** What the home screen saved, read in the background. */
     private static final class Saved {
-        static final Saved EMPTY = new Saved(Collections.<AppInfo>emptyList(), 0, false, null,
-                false, 0, 0, 0);
+        static final Saved EMPTY = new Saved(Collections.<AppInfo>emptyList(),
+                Collections.<AppInfo>emptyList(), 0, false, null, false, 0, 0, 0);
+        /** Every installed app the home screen listed, hidden ones included. */
+        final List<AppInfo> installed;
         final List<AppInfo> visible;
         final int homeCount;
         final boolean hasInputs;
@@ -84,8 +89,9 @@ final class BarAppSource implements HoldHomePanel.Source {
         final boolean plate;
         final int artW, artH, artCorner;
 
-        Saved(List<AppInfo> visible, int homeCount, boolean hasInputs,
+        Saved(List<AppInfo> installed, List<AppInfo> visible, int homeCount, boolean hasInputs,
               Map<String, AppUsage.Stat> usage, boolean plate, int artW, int artH, int artCorner) {
+            this.installed = installed;
             this.visible = visible;
             this.homeCount = homeCount;
             this.hasInputs = hasInputs;
@@ -181,7 +187,7 @@ final class BarAppSource implements HoldHomePanel.Source {
         PerRowLayout layout = PerRowLayout.of(columns, screenW, density, corner);
         boolean plate = prefs.getBoolean(LauncherActivity.KEY_CUSTOM_ICON_BACKGROUND,
                 LayoutOptions.DEFAULT_CUSTOM_ICON_BACKGROUND);
-        return new Saved(visible, homeCount, hasInputs, usage, plate,
+        return new Saved(installed, visible, homeCount, hasInputs, usage, plate,
                 layout.tileW, layout.tileH, layout.tileCorner);
     }
 
@@ -202,6 +208,18 @@ final class BarAppSource implements HoldHomePanel.Source {
             if (!hidden.contains(key.of(item))) out.add(item);
         }
         return out;
+    }
+
+    /** The app for a package name (a TV input's or shortcut's synthetic name
+     *  too), hidden or not, as the home screen last listed it; null if it
+     *  isn't there or isn't installed any more. */
+    AppInfo appFor(String pkg) {
+        List<AppInfo> all = saved.installed;
+        for (int i = 0, n = all.size(); i < n; i++) {
+            AppInfo a = all.get(i);
+            if (a.packageName.equals(pkg)) return a;
+        }
+        return null;
     }
 
     private int barSetting() {

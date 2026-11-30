@@ -157,6 +157,7 @@ final class SettingsSheet {
         int valueStyle = VALUE_PLAIN;
         int valueColor;
         boolean dimmed;
+        boolean gapBefore;
         boolean info;
         int kind = KIND_LIST;
         int iconRes;
@@ -221,6 +222,9 @@ final class SettingsSheet {
         Row valueColor(int color) { valueColor = color; return this; }
         /** Show the value faded, for a setting that has no effect right now. */
         Row dimmed(boolean faded) { dimmed = faded; return this; }
+        /** Extra space above the row, setting it apart from the list above
+         *  (a page's own setting after a list of items). */
+        Row gapBefore() { gapBefore = true; return this; }
         /** App icon, or {@code null} with {@code packageKey} when it is still loading. */
         Row icon(Bitmap bitmap, String packageKey) { icon = bitmap; iconKey = packageKey; return this; }
         Row iconView(View view, int sizeDp) { iconView = view; iconSizeDp = sizeDp; return this; }
@@ -819,6 +823,7 @@ final class SettingsSheet {
             // so a one-line info row sits exactly where it did.
             lp.height = row.info ? ViewGroup.LayoutParams.WRAP_CONTENT : px(FS_ROW_H);
             lp.bottomMargin = px(FS_ROW_GAP);
+            if (row.gapBefore) lp.topMargin = px(FS_ROW_GAP + 10);
         }
         return lp;
     }

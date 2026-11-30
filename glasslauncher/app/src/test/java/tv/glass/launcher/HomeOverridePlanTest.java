@@ -196,4 +196,31 @@ public class HomeOverridePlanTest {
     @Test public void status_offWhenDisabledAndNotHome() {
         assertEquals(HomeOverridePlan.Status.OFF, HomeOverridePlan.status(false, false, true));
     }
+
+    // --- Button shortcuts in any app -----------------------------------------
+
+    @Test public void wantsKeyFiltering_onForShortcutsEvenWithGlassHomeAndNoPanel() {
+        assertTrue(HomeOverridePlan.wantsKeyFiltering(true, false, false, true));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, false, false, false));
+    }
+
+    @Test public void wantsKeyFiltering_shortcutsStillPauseForVolume() {
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(true, true, false, true));
+        assertFalse(HomeOverridePlan.wantsKeyFiltering(false, true, true, true));
+    }
+
+    @Test public void status_shortcutsMakeTheServiceNeededWithGlassHome() {
+        assertEquals(HomeOverridePlan.Status.ON,
+                HomeOverridePlan.status(true, true, false, true));
+        assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
+                HomeOverridePlan.status(false, true, false, true));
+        assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
+                HomeOverridePlan.status(true, true, false, false));
+    }
+
+    @Test public void takesShortcut_onlyBoundKeysAndNeverOverGlass() {
+        assertTrue(HomeOverridePlan.takesShortcut(true, false));
+        assertFalse(HomeOverridePlan.takesShortcut(true, true));
+        assertFalse(HomeOverridePlan.takesShortcut(false, false));
+    }
 }

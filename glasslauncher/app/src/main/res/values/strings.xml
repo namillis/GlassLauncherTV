@@ -131,6 +131,10 @@
     <string name="settings_desc_idle_hide">Show only the wallpaper and clock after a while</string>
     <string name="settings_desc_hidden_apps">Apps hidden from the home screen and grid</string>
     <string name="settings_desc_button_shortcuts">Open an app with a colored or menu button</string>
+    <string name="settings_row_shortcuts_any_app">Works in any app</string>
+    <string name="settings_desc_shortcuts_any_app_on">Assigned buttons open their app from any app. Other buttons still reach the app</string>
+    <string name="settings_desc_shortcuts_any_app_off">Assigned buttons open their app only on Glass</string>
+    <string name="settings_desc_shortcuts_any_app_needs_service">Needs the Home button. OK opens its page</string>
     <string name="settings_desc_default_home">Replace Google TV Home with Glass Launcher</string>
     <string name="settings_desc_backup">Save settings and custom icons to a .zip file</string>
     <string name="settings_desc_restore">Load a .zip backup, or a .txt from an older version</string>
@@ -206,13 +210,13 @@
     <string name="settings_home_button_note_wallpaper">While Glass is not the default Home, the system wallpaper and pinned shortcuts do not apply.</string>
     <string name="home_button_status_not_needed">Not needed</string>
     <string name="home_button_consent_title">Turn on the Home button</string>
-    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, and the arrow, OK and Back keys while that bar is open. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
+    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, and, if you set Button shortcuts to work in any app, the buttons you assigned. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
     <string name="home_button_consent_confirm">Continue</string>
 
     <!-- Shown in the system Accessibility settings for HomeButtonService. -->
     <string name="a11y_home_button_label">Glass Launcher – Home button</string>
     <string name="a11y_home_button_summary">Open Glass with the Home key (no ADB)</string>
-    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, and the arrow, OK and Back keys while that bar is open — never screen content or your activity in other apps.</string>
+    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, and, if Button shortcuts work in any app, the buttons you assigned — never screen content or your activity in other apps.</string>
 
     <!-- Hold-Home Control Center (HoldHomePanel): button names shown above
          the selected button. -->

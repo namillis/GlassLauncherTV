@@ -60,7 +60,7 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 - **Appearance controls:** Choose 5, 6 or 7 icons per row (the favorites bar keeps its width; icons grow at 5 and shrink at 7), icon roundness, focus border and color, whether the favorites bar has its glass background, whether the home row wraps around, whether custom icons with transparency get a tile behind them, and whether the clock shows the date, time only, or nothing.
 - **Wallpapers and slideshows:** Use a single wallpaper, rotate through an image folder and its subfolders, or show the system wallpaper, including live wallpapers set by another app. Configure idle mode to hide the launcher UI and leave the wallpaper and clock visible.
 - **Control Center:** Settings opens on Control Center: glass tiles over your wallpaper for the network, Bluetooth devices, TV inputs and wallpaper, plus buttons for the app grid, Accessibility and system Settings. The tiles show names only, plus one status word for the network and Bluetooth. Each settings page opens full screen with the details.
-- **Remote and TV controls:** Add supported HDMI and other TV inputs to the grid. Assign the remote's color, menu, and subtitle buttons to apps.
+- **Remote and TV controls:** Add supported HDMI and other TV inputs to the grid. Assign the remote's color, menu, and subtitle buttons to apps, and with the Home button service on, have them work in any app (see [Button shortcuts in any app](#button-shortcuts-in-any-app)).
 - **Pinned shortcuts:** Shortcuts made in other apps, such as Shortcut Maker, land on the home row when Glass Launcher is the default Home app. Remove them from the long-press menu.
 - **Backup and restore:** Export the launcher layout, settings, and custom icons to a zip file, then restore them after reinstalling or moving to another device. Older .txt backups still restore.
 - **Persistent Google TV Home:** An optional one-time local ADB setup makes Glass Launcher the Home app and includes a restore action for Google TV Home.
@@ -128,9 +128,10 @@ remote's Home key through an optional accessibility service.
 3. On the accessibility screen, switch on **Glass Launcher – Home button**.
 
 Now a short Home press opens Glass. The service reads only the Home key,
-which launcher is in the foreground, and the arrow, OK and Back keys while the
-hold-Home bar is open — never screen content or your activity in other apps —
-and you can turn it off any time on the same accessibility screen.
+which launcher is in the foreground, the arrow, OK and Back keys while the
+hold-Home bar is open, and, if you set Button shortcuts to work in any app, the
+buttons you assigned. It never reads screen content or your activity in other
+apps, and you can turn it off any time on the same accessibility screen.
 
 Trade-offs compared with the ADB setup:
 
@@ -158,7 +159,17 @@ after 15 seconds without a key press.
 It works with the ADB setup too: there the service is only needed for this
 bar. Turn it off with **Hold Home for Control Center** on the Home button page;
 long-press Home then opens Recents, and with the ADB setup the service stops
-seeing keys at all.
+seeing keys at all, unless Button shortcuts work in any app.
+
+### Button shortcuts in any app
+
+Button shortcuts (**Settings → Apps & shortcuts → Button shortcuts**) open an
+app with the remote's color, menu or subtitle button. Normally they work only
+on Glass's own screen. Turn on **Works in any app** at the bottom of that page,
+and with the Home button service on, an assigned button opens its app from any
+app. Buttons set to Not assigned still reach the app you are in, so a video
+app keeps its subtitle button unless you assign it. It is off by default and
+isn't part of a settings backup, like the other Home button settings.
 
 ## Recent and Most used
 

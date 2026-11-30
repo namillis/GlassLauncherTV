@@ -146,7 +146,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // mapped key press anywhere on the home screen launches its app via
     // dispatchKeyEvent. Saved synchronously on every config change so the
     // user never has to confirm.
-    private static final String KEY_KEYMAP     = "key_map";
+    static final String KEY_KEYMAP     = "key_map";
+    /** Button shortcuts also work in other apps, through the Home button
+     *  service (off by default). The service reads it from the same prefs. */
+    static final String KEY_SHORTCUTS_ANY_APP = "shortcuts_any_app";
     // Persisted set of packages hidden from the home shelf. Comma-separated
     // package names. The list is "hide from shelf only" — hidden packages
     // are still visible in the keymap picker so they can be bound to a
@@ -903,7 +906,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // KEYCODE_CAPTIONS is the standard subtitle / CC button on Android TV.
     // GUIDE and SEARCH were removed at user request — neither is widely
     // useful on the TV side and removing them keeps the overlay compact.
-    private static final int[]    SHORTCUT_KEYCODES = {
+    static final int[]            SHORTCUT_KEYCODES = {
             KeyEvent.KEYCODE_PROG_RED,
             KeyEvent.KEYCODE_PROG_GREEN,
             KeyEvent.KEYCODE_PROG_YELLOW,
@@ -942,6 +945,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // Keyed by raw keycode → package name. SparseArray fits the small,
     // dense-int-key access pattern with zero autoboxing on every key press.
     private final SparseArray<String> keyMap            = new SparseArray<>();
+    /** Glass's home screen is resumed. The Home button service leaves Button
+     *  shortcuts to it then (see {@link HomeOverridePlan#takesShortcut}). */
+    static volatile boolean inFront;
 
     // ── Hidden apps ──────────────────────────────────────────────────────
     // Set of packages the user has hidden from the home shelf. Read on
@@ -2101,6 +2107,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
         // Mark resumed BEFORE any of the receiver-touching helpers below
         // so a package broadcast that fires during the resume transition
         // sees us as resumed and schedules its reconcile normally instead
@@ -2345,6 +2352,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     @Override
     protected void onPause() {
         super.onPause();
+        inFront = false;
         // Mark paused FIRST so a package broadcast that fires during the
         // pause transition takes the paused-skip path. The order pairs
         // with {@link #onResume}'s "set false first" so the receiver
@@ -8005,6 +8013,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         prefs
                 .edit().putString(KEY_KEYMAP,
                         KeymapStore.serializeKeyMap(keycodes, packages)).apply();
+        // The service catches the assigned buttons in other apps.
+        HomeButtonService.refreshIfRunning();
     }
 
     /** Parse the persisted hidden-apps set once at startup. Hidden-but-
@@ -8822,8 +8832,42 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                                 app != null ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_OFF)
                         .onActivate(() -> settingsSheet.push(settingsShortcutAppPage(slot))));
             }
+            rows.add(shortcutsAnyAppRow());
             return rows;
         }).icon(R.drawable.ic_cc_grid);
+    }
+
+    /** "Works in any app" (off by default): assigned buttons open their app
+     *  from other apps too, through the Home button service. Without the
+     *  service the row says so, and OK opens the Home button page. */
+    private SettingsSheet.Row shortcutsAnyAppRow() {
+        boolean on = shortcutsAnyAppOn();
+        SettingsSheet.Row row = onOffRow("shortcuts_any_app", R.string.settings_row_shortcuts_any_app,
+                on ? R.string.settings_desc_shortcuts_any_app_on
+                   : R.string.settings_desc_shortcuts_any_app_off,
+                on, this::toggleShortcutsAnyApp).gapBefore();
+        if (!isHomeButtonServiceEnabled()) {
+            row.description(getString(R.string.settings_desc_shortcuts_any_app_needs_service))
+                    .dimmed(true)
+                    .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
+        }
+        return row;
+    }
+
+    private boolean shortcutsAnyAppOn() {
+        return prefs.getBoolean(KEY_SHORTCUTS_ANY_APP, false);
+    }
+
+    /** The service needs to catch shortcut buttons: the setting is on and at
+     *  least one button is assigned. */
+    private boolean shortcutsAnyAppActive() {
+        return shortcutsAnyAppOn() && keyMap.size() > 0;
+    }
+
+    private void toggleShortcutsAnyApp() {
+        prefs.edit().putBoolean(KEY_SHORTCUTS_ANY_APP, !shortcutsAnyAppOn()).apply();
+        HomeButtonService.refreshIfRunning();
+        refreshSettingsRows();
     }
 
     private SettingsSheet.Page settingsShortcutAppPage(int slot) {
@@ -8963,11 +9007,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 HomeButtonService.class.getName());
     }
 
-    /** The service is doing real work when it is on AND either Glass is not
-     *  already the default Home or hold-Home is on. */
+    /** The service is doing real work when it is on AND Glass is not already
+     *  the default Home, hold-Home is on, or Button shortcuts work in any app. */
     private boolean homeButtonActive() {
         return HomeOverridePlan.status(isHomeButtonServiceEnabled(), glassIsDefaultHome(),
-                holdHomeOn()) == HomeOverridePlan.Status.ON;
+                holdHomeOn(), shortcutsAnyAppActive()) == HomeOverridePlan.Status.ON;
     }
 
     /** The "Hold Home for Control Center" setting (on by default). The service
@@ -8985,7 +9029,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private String homeButtonStatusLabel() {
         HomeOverridePlan.Status status = HomeOverridePlan.status(isHomeButtonServiceEnabled(),
-                glassIsDefaultHome(), holdHomeOn());
+                glassIsDefaultHome(), holdHomeOn(), shortcutsAnyAppActive());
         switch (status) {
             case ON:           return getString(R.string.settings_value_on);
             case ALREADY_HOME: return getString(R.string.home_button_status_not_needed);
