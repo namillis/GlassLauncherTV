@@ -13,14 +13,20 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   service catches the remote's Home key and opens Glass, so Google TV users
   can switch launchers without the one-time ADB setup. Turn it on under
   **Settings → Default home & backup → Home button**; a consent screen
-  explains it first, and it reads only the Home key and which launcher is in
-  front, never screen content. It does nothing when Glass is already the
-  default Home, so it never fights the ADB setup; in that case it also leaves
-  key filtering off, so other apps' keys and volume holds are untouched.
+  explains it first, and it reads only the Home key, which launcher is in
+  front, and the hold-Home bar's keys while it is open, never screen content.
+  It doesn't take over Home when Glass is already the default Home, so it
+  never fights the ADB setup; with hold-Home off it then leaves key filtering
+  off, so other apps' keys and volume holds are untouched.
   Holding the volume key keeps working: a volume press pauses key filtering
   for a few seconds so the hold repeats, and a Home press during that pause
   still comes back to Glass. The decision logic is a pure, unit-tested class
   (`HomeOverridePlan`), the same pattern as the ADB setup.
+- **Hold Home for Control Center.** With the Home button service on, holding
+  Home in any app shows a bar along the bottom with your home-row favorites
+  and Home, Inputs, Bluetooth, Sleep and Settings buttons, over the app,
+  which keeps playing. It works with the ADB setup too, and can be turned off
+  on the Home button page (long-press Home then opens Recents).
 - **Inter font.** The whole launcher uses Inter (Light, Regular, Medium and
   SemiBold), the closest free match to tvOS's type. It is bundled under the
   SIL Open Font License 1.1 (`Inter-LICENSE.txt`).

@@ -77,9 +77,31 @@ final class HomeOverridePlan {
      */
     static KeyAction decideKey(boolean isHomeKey, boolean isDown, boolean active,
                                long heldMs, long longPressMs) {
+        return decideKey(isHomeKey, isDown, active, heldMs, longPressMs, false);
+    }
+
+    /**
+     * As above, for a service that runs the long-press action while Home is
+     * still held (a timer started on the DOWN). {@code longAlreadyRan} says the
+     * timer fired for this press, so its UP is only swallowed. If the timer
+     * could not run (the main thread was busy), a long UP still runs it.
+     */
+    static KeyAction decideKey(boolean isHomeKey, boolean isDown, boolean active,
+                               long heldMs, long longPressMs, boolean longAlreadyRan) {
         if (!active || !isHomeKey) return KeyAction.PASS;
         if (isDown) return KeyAction.CONSUME_HOLD;
+        if (longAlreadyRan) return KeyAction.CONSUME_HOLD;
         return heldMs >= longPressMs ? KeyAction.CONSUME_LONG : KeyAction.CONSUME_SHORT;
+    }
+
+    /**
+     * Whether the service handles the Home key at all: while Glass is not the
+     * default Home (the override), or whenever the hold-Home panel is on. With
+     * Glass already Home and the panel on, a short press still opens Glass,
+     * the same thing the system would have done.
+     */
+    static boolean homeKeyEngaged(boolean glassIsHome, boolean holdPanelOn) {
+        return !glassIsHome || holdPanelOn;
     }
 
     /**
@@ -140,22 +162,27 @@ final class HomeOverridePlan {
      * it is on only when something needs it:
      *
      * <ul>
-     *   <li>Off when Glass is already the default Home: Home reaches Glass
-     *       without help, so filtering would cost volume holds for nothing.</li>
+     *   <li>Off when Glass is already the default Home and the hold-Home
+     *       panel is off: Home reaches Glass without help, so filtering would
+     *       cost volume holds for nothing.</li>
      *   <li>Off during the pause after a volume change, so a hold ramps.</li>
+     *   <li>Never paused while the panel is open, because the panel gets its
+     *       arrow keys through filtering; the caller passes
+     *       {@code volumePaused=false} then.</li>
      * </ul>
      *
      * <p>The stock-launcher reclaim does not depend on this: it runs on window
      * events, so it keeps working while filtering is paused.
      */
-    static boolean wantsKeyFiltering(boolean glassIsHome, boolean volumePaused) {
-        return !glassIsHome && !volumePaused;
+    static boolean wantsKeyFiltering(boolean glassIsHome, boolean volumePaused,
+                                     boolean holdPanelOn) {
+        return homeKeyEngaged(glassIsHome, holdPanelOn) && !volumePaused;
     }
 
-    /** The status to show, given whether the service is enabled and whether
-     *  Glass is already the default Home. */
-    static Status status(boolean serviceEnabled, boolean glassIsHome) {
-        if (glassIsHome) return Status.ALREADY_HOME;
+    /** The status to show. "Not needed" only when Glass is already the default
+     *  Home and the service isn't giving it the hold-Home panel either. */
+    static Status status(boolean serviceEnabled, boolean glassIsHome, boolean holdPanelOn) {
+        if (glassIsHome && !(serviceEnabled && holdPanelOn)) return Status.ALREADY_HOME;
         return serviceEnabled ? Status.ON : Status.OFF;
     }
 }

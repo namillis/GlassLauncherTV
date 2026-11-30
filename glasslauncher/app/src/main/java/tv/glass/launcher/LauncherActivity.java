@@ -88,7 +88,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-public class LauncherActivity extends Activity {
+public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private static final int    ICON_DP        = 80;   // round chip/list icon cache size
     private static final int    RING_STROKE_DP = 3;
@@ -2034,6 +2034,10 @@ public class LauncherActivity extends Activity {
         loadWallpaper();
         loadApps();
         registerPkgReceiver();
+        // The hold-Home panel (drawn by HomeButtonService over other apps)
+        // reads the favorites and their artwork from here.
+        HoldHomePanel.setSource(this);
+        handlePanelRequest(getIntent());
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             // Predictive-back routes BACK gestures here INSTEAD of through
             // dispatchKeyEvent / onBackPressed on supported devices. The
@@ -2214,11 +2218,82 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        // A hold-Home panel button: open what it names, not "Home opens all apps".
+        if (handlePanelRequest(intent)) return;
         boolean alreadyOnHome = hasWindowFocus()
                 && (intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME);
         if (alreadyOnHome && homeOpensAllApps) uiHandler.post(this::openAllAppsFromHomePress);
+    }
+
+    /** Open what a hold-Home panel button asked for ({@link HoldHomePanel#EXTRA_OPEN}):
+     *  the Control Center, its Inputs page, or the Bluetooth page. Posted so it
+     *  runs after the onResume that brings Glass forward. The extra is removed
+     *  so a recreate doesn't open it again. Unknown values are ignored.
+     *  @return whether the intent carried a request. */
+    private boolean handlePanelRequest(Intent intent) {
+        if (intent == null) return false;
+        String what = intent.getStringExtra(HoldHomePanel.EXTRA_OPEN);
+        if (what == null) return false;
+        intent.removeExtra(HoldHomePanel.EXTRA_OPEN);
+        uiHandler.post(() -> {
+            if (destroyed) return;
+            switch (what) {
+                case HoldHomePanel.OPEN_SETTINGS:
+                    showSettingsPanel();
+                    break;
+                case HoldHomePanel.OPEN_BLUETOOTH:
+                    onBtPillPressed();
+                    break;
+                case HoldHomePanel.OPEN_INPUTS: {
+                    showSettingsPanel();
+                    SettingsSheet sheet = settingsSheet;
+                    if (sheet != null && sheet.isShowing() && !tvInputApps().isEmpty()) {
+                        sheet.push(settingsInputsPage());
+                    }
+                    break;
+                }
+                default:
+                    break;
+            }
+        });
+        return true;
+    }
+
+    // ---------------------------------------------- HoldHomePanel.Source
+
+    @Override public List<AppInfo> panelFavorites() {
+        List<AppInfo> visible = buildVisibleList();
+        int n = Math.min(HoldHomePanelModel.MAX_FAVORITES, effectiveHomeCount(visible.size()));
+        return new ArrayList<>(visible.subList(0, Math.max(0, Math.min(n, visible.size()))));
+    }
+
+    @Override public Bitmap panelBanner(AppInfo app, IconTarget target) {
+        Bitmap cached = bannerCache != null ? bannerCache.get(app.packageName) : null;
+        if (cached != null && !cached.isRecycled()) return cached;
+        loadBannerAsync(app, target);
+        return null;
+    }
+
+    @Override public boolean panelArtIsBare(Bitmap art) {
+        return art != null && freeFormTiles.contains(art);
+    }
+
+    @Override public boolean panelHasInputs() {
+        return !tvInputApps().isEmpty();
+    }
+
+    @Override public boolean panelHasBluetooth() {
+        return hasBluetooth;
+    }
+
+    @Override public boolean panelBluetoothOn() {
+        return hasBluetooth && isBtOn();
+    }
+
+    @Override public void panelLaunch(AppInfo app) {
+        launchApp(app);
     }
 
     /** Open the app grid on the selected favourite (row 0 of the grid is the
@@ -2307,6 +2382,7 @@ public class LauncherActivity extends Activity {
     @Override
     protected void onDestroy() {
         if (TvGlassRim.backdrop == rimBackdrop) TvGlassRim.backdrop = null;
+        HoldHomePanel.clearSource(this);
         destroyed = true;
         stopClock();
         uiHandler.removeCallbacksAndMessages(null);
@@ -8790,7 +8866,6 @@ public class LauncherActivity extends Activity {
             if (glassIsHome) {
                 rows.add(SettingsSheet.Row.info("home_button_already",
                         getString(R.string.settings_home_button_already_home)));
-                return rows;
             }
             rows.add(new SettingsSheet.Row("home_button_toggle",
                     getString(enabled ? R.string.settings_row_home_button_off
@@ -8802,10 +8877,14 @@ public class LauncherActivity extends Activity {
                         if (enabled) openHomeButtonAccessibilitySettings();
                         else showHomeButtonConsent();
                     }));
-            rows.add(SettingsSheet.Row.info("home_button_note_running",
-                    getString(R.string.settings_home_button_note_running)));
-            rows.add(SettingsSheet.Row.info("home_button_note_wallpaper",
-                    getString(R.string.settings_home_button_note_wallpaper)));
+            rows.add(onOffRow("hold_home", R.string.settings_row_hold_home,
+                    R.string.settings_desc_hold_home, holdHomeOn(), this::toggleHoldHome));
+            if (!glassIsHome) {
+                rows.add(SettingsSheet.Row.info("home_button_note_running",
+                        getString(R.string.settings_home_button_note_running)));
+                rows.add(SettingsSheet.Row.info("home_button_note_wallpaper",
+                        getString(R.string.settings_home_button_note_wallpaper)));
+            }
             return rows;
         }).icon(R.drawable.ic_cc_home);
     }
@@ -8829,15 +8908,28 @@ public class LauncherActivity extends Activity {
                 HomeButtonService.class.getName());
     }
 
-    /** The service is doing real work only when it is on AND Glass is not
-     *  already the default Home. */
+    /** The service is doing real work when it is on AND either Glass is not
+     *  already the default Home or hold-Home is on. */
     private boolean homeButtonActive() {
-        return isHomeButtonServiceEnabled() && !glassIsDefaultHome();
+        return HomeOverridePlan.status(isHomeButtonServiceEnabled(), glassIsDefaultHome(),
+                holdHomeOn()) == HomeOverridePlan.Status.ON;
+    }
+
+    /** The "Hold Home for Control Center" setting (on by default). The service
+     *  reads the same key from the same prefs file. */
+    private boolean holdHomeOn() {
+        return prefs.getBoolean(HoldHomePanel.KEY_HOLD_HOME, HoldHomePanel.DEFAULT_HOLD_HOME);
+    }
+
+    private void toggleHoldHome() {
+        prefs.edit().putBoolean(HoldHomePanel.KEY_HOLD_HOME, !holdHomeOn()).apply();
+        HomeButtonService.refreshIfRunning();
+        refreshSettingsRows();
     }
 
     private String homeButtonStatusLabel() {
-        HomeOverridePlan.Status status =
-                HomeOverridePlan.status(isHomeButtonServiceEnabled(), glassIsDefaultHome());
+        HomeOverridePlan.Status status = HomeOverridePlan.status(isHomeButtonServiceEnabled(),
+                glassIsDefaultHome(), holdHomeOn());
         switch (status) {
             case ON:           return getString(R.string.settings_value_on);
             case ALREADY_HOME: return getString(R.string.home_button_status_not_needed);
