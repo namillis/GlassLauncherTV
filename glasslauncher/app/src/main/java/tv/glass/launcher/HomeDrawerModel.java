@@ -81,6 +81,21 @@ final class HomeDrawerModel {
         return Math.min(cols(columns), Math.max(0, size));
     }
 
+    /** The home-row size the home screen shows, worked out from what it
+     *  saved, for code that runs without it (the hold-Home bar's
+     *  {@link BarAppSource}). Same rules as the launcher: no saved count yet
+     *  ({@code stored < 0}) means the first row's worth of apps, Single row
+     *  puts every app on the home row, and a non-empty list always has at
+     *  least one home app. */
+    static int effectiveHomeCount(int stored, int columns, boolean singleRow, int visible) {
+        if (visible <= 0) return 0;
+        if (singleRow) return visible;
+        int count = stored < 0
+                ? defaultHomeCount(columns, visible)
+                : clampHomeCount(columns, stored, visible);
+        return Math.max(1, count);
+    }
+
     // ── grid geometry ────────────────────────────────────────────────────
 
     /** First grid row index occupied by the non-home apps. When there is at

@@ -92,6 +92,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
     private boolean filteringOn = false;
 
     private HoldHomePanel panel;
+    /** The bar's apps while the launcher isn't running (see BarAppSource). */
+    private BarAppSource barApps;
     /** A Home press is down and the service consumed its DOWN. */
     private boolean homeHeld = false;
     /** The long-press timer ran for the current Home press. */
@@ -147,6 +149,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         try {
             running = this;
             panel = new HoldHomePanel(this, this);
+            barApps = new BarAppSource(this);
+            HoldHomePanel.setFallback(barApps);
             registerVolumeReceiver();
             refreshGlassIsHome();
             updateKeyFiltering();
@@ -425,6 +429,12 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         try {
             HoldHomePanel p = panel;
             if (p != null) p.hideNow();
+            BarAppSource b = barApps;
+            barApps = null;
+            if (b != null) {
+                HoldHomePanel.clearFallback(b);
+                b.release();
+            }
             handler.removeCallbacks(resumeFiltering);
             handler.removeCallbacks(refreshHome);
             handler.removeCallbacks(longPressTimer);

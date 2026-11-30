@@ -34,6 +34,30 @@ public class HomeDrawerModelTest {
         assertEquals(0, HomeDrawerModel.clampHomeCount(5, 0));
     }
 
+    // ── effectiveHomeCount: the home row as the hold-Home bar reads it ────
+
+    @Test public void effectiveHomeCount_storedCountIsClamped() {
+        assertEquals(4, HomeDrawerModel.effectiveHomeCount(4, 6, false, 20));
+        assertEquals(6, HomeDrawerModel.effectiveHomeCount(9, 6, false, 20));   // row cap
+        assertEquals(3, HomeDrawerModel.effectiveHomeCount(5, 6, false, 3));    // fewer apps
+    }
+
+    @Test public void effectiveHomeCount_nothingSavedIsTheFirstRow() {
+        assertEquals(6, HomeDrawerModel.effectiveHomeCount(-1, 6, false, 20));
+        assertEquals(5, HomeDrawerModel.effectiveHomeCount(-1, 5, false, 20));
+        assertEquals(2, HomeDrawerModel.effectiveHomeCount(-1, 6, false, 2));
+    }
+
+    @Test public void effectiveHomeCount_neverEmptyWithApps() {
+        assertEquals(1, HomeDrawerModel.effectiveHomeCount(0, 6, false, 20));
+        assertEquals(0, HomeDrawerModel.effectiveHomeCount(3, 6, false, 0));
+    }
+
+    @Test public void effectiveHomeCount_singleRowIsEveryApp() {
+        assertEquals(20, HomeDrawerModel.effectiveHomeCount(4, 6, true, 20));
+        assertEquals(0, HomeDrawerModel.effectiveHomeCount(4, 6, true, 0));
+    }
+
     @Test public void defaultHomeCount_isFirstSix() {
         assertEquals(6, HomeDrawerModel.defaultHomeCount(20));
         assertEquals(6, HomeDrawerModel.defaultHomeCount(6));

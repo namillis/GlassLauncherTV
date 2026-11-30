@@ -26,7 +26,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   Home in any app shows a bar along the bottom with your home-row favorites
   and Home, Inputs, Bluetooth, Sleep and Settings buttons, over the app,
   which keeps playing. It works with the ADB setup too, and can be turned off
-  on the Home button page (long-press Home then opens Recents).
+  on the Home button page (long-press Home then opens Recents). Its app cards
+  are there even when Glass's home screen isn't running, such as right after
+  an update: the service then reads the app list Glass saved.
 - **Recent and Most used.** The hold-Home bar now shows your most recent
   apps by default, with Favorites and Most used (the last 30 days) as
   options under **Hold-Home apps**. **Sort all apps** on the Apps page lists
