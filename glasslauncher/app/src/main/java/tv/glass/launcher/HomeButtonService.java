@@ -7,6 +7,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
@@ -14,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
+import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 
@@ -49,10 +51,15 @@ import android.view.accessibility.AccessibilityEvent;
  *       hold repeats; the window-state reclaim still works during the pause.
  *       While the panel is open there is no pause, because the panel gets its
  *       arrow keys through filtering.</li>
+ *   <li><b>Button shortcuts in any app.</b> With that setting on and at least
+ *       one button assigned, filtering stays on and an assigned button opens
+ *       its app from any app, except while Glass's home screen is in front,
+ *       which handles its own shortcuts. Unassigned keys pass straight
+ *       through.</li>
  *   <li><b>No screen content.</b> {@code canRetrieveWindowContent=false} and
  *       {@code isAccessibilityTool=false} in the config XML; only the Home key,
- *       the panel's keys while it is open, and the foreground launcher package
- *       are read.</li>
+ *       the panel's keys while it is open, the assigned shortcut buttons with
+ *       that setting on, and the foreground launcher package are read.</li>
  * </ul>
  */
 public final class HomeButtonService extends AccessibilityService implements HoldHomePanel.Actions {
@@ -92,8 +99,12 @@ public final class HomeButtonService extends AccessibilityService implements Hol
     private boolean filteringOn = false;
 
     private HoldHomePanel panel;
-    /** The bar's apps while the launcher isn't running (see BarAppSource). */
+    /** The bar's apps while the launcher isn't running (see BarAppSource),
+     *  and the apps Button shortcuts open from other apps. */
     private BarAppSource barApps;
+    /** Button shortcuts that work in any app: keycode to package. Empty
+     *  unless that setting is on. Main thread. */
+    private SparseArray<String> shortcutKeys = new SparseArray<>();
     /** A Home press is down and the service consumed its DOWN. */
     private boolean homeHeld = false;
     /** The long-press timer ran for the current Home press. */
@@ -140,8 +151,18 @@ public final class HomeButtonService extends AccessibilityService implements Hol
      *  default Home or the setting. */
     static void refreshIfRunning() {
         HomeButtonService service = running;
-        if (service != null) service.handler.post(service.refreshHome);
+        if (service != null) service.handler.post(service.refreshAll);
     }
+
+    /** {@link #refreshHome}, plus the saved app list, which a new shortcut
+     *  may need. */
+    private final Runnable refreshAll = new Runnable() {
+        @Override public void run() {
+            refreshGlassIsHome();
+            BarAppSource b = barApps;
+            if (b != null) b.refresh();
+        }
+    };
 
     @Override
     protected void onServiceConnected() {
@@ -188,8 +209,21 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 return true;
             }
 
-            // Fast path: anything else that is not Home is none of our business.
-            if (keyCode != KeyEvent.KEYCODE_HOME) return false;
+            // Anything else that is not Home passes, unless it is a Button
+            // shortcut set to work in any app.
+            if (keyCode != KeyEvent.KEYCODE_HOME) {
+                SparseArray<String> keys = shortcutKeys;
+                if (!isDown || keys.size() == 0) return false;
+                // A held shortcut button: its repeats go with the consumed DOWN.
+                if (event.getRepeatCount() > 0) return keyCode == swallowUpKey;
+                String pkg = keys.get(keyCode);
+                if (!HomeOverridePlan.takesShortcut(pkg != null, LauncherActivity.inFront)) {
+                    return false;
+                }
+                if (!openShortcut(pkg)) return false;
+                swallowUpKey = keyCode;
+                return true;
+            }
 
             if (isDown) {
                 if (!HomeOverridePlan.homeKeyEngaged(glassIsHome, holdPanelOn)) return false;
@@ -358,10 +392,21 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         }
     }
 
+    /** Open a Button shortcut's app. False when the app isn't known or
+     *  installed, so the key goes to the app in front instead. */
+    private boolean openShortcut(String pkg) {
+        BarAppSource b = barApps;
+        AppInfo app = b != null ? b.appFor(pkg) : null;
+        if (app == null) return false;
+        b.panelLaunch(app);
+        return true;
+    }
+
     private void onVolumeChanged() {
         // Nothing to pause when filtering isn't needed, and no pause while
         // the panel is open: it needs the arrow keys.
-        if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false, holdPanelOn)) return;
+        if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false, holdPanelOn,
+                shortcutKeys.size() > 0)) return;
         if (panelShowing()) return;
         filteringPaused = true;
         updateKeyFiltering();
@@ -374,7 +419,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
      *  what keeps volume holds repeating. */
     private void updateKeyFiltering() {
         boolean want = HomeOverridePlan.wantsKeyFiltering(glassIsHome,
-                filteringPaused && !panelShowing(), holdPanelOn) || panelShowing();
+                filteringPaused && !panelShowing(), holdPanelOn, shortcutKeys.size() > 0)
+                || panelShowing();
         if (want == filteringOn) return;
         try {
             AccessibilityServiceInfo info = getServiceInfo();
@@ -403,10 +449,17 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             // Keep the last known value; never let this crash a callback.
         }
         try {
-            holdPanelOn = getSharedPreferences(HoldHomePanel.PREFS, MODE_PRIVATE)
-                    .getBoolean(HoldHomePanel.KEY_HOLD_HOME, HoldHomePanel.DEFAULT_HOLD_HOME);
+            SharedPreferences prefs = getSharedPreferences(HoldHomePanel.PREFS, MODE_PRIVATE);
+            holdPanelOn = prefs.getBoolean(HoldHomePanel.KEY_HOLD_HOME,
+                    HoldHomePanel.DEFAULT_HOLD_HOME);
+            SparseArray<String> keys = new SparseArray<>();
+            if (prefs.getBoolean(LauncherActivity.KEY_SHORTCUTS_ANY_APP, false)) {
+                KeymapStore.parseKeyMap(prefs.getString(LauncherActivity.KEY_KEYMAP, null),
+                        LauncherActivity.SHORTCUT_KEYCODES, keys::put);
+            }
+            shortcutKeys = keys;
         } catch (Throwable t) {
-            // Keep the last known value.
+            // Keep the last known values.
         }
         updateKeyFiltering();
     }
@@ -437,6 +490,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             }
             handler.removeCallbacks(resumeFiltering);
             handler.removeCallbacks(refreshHome);
+            handler.removeCallbacks(refreshAll);
             handler.removeCallbacks(longPressTimer);
         } catch (Throwable ignored) {
             // no-op

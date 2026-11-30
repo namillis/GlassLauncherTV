@@ -176,13 +176,38 @@ final class HomeOverridePlan {
      */
     static boolean wantsKeyFiltering(boolean glassIsHome, boolean volumePaused,
                                      boolean holdPanelOn) {
-        return homeKeyEngaged(glassIsHome, holdPanelOn) && !volumePaused;
+        return wantsKeyFiltering(glassIsHome, volumePaused, holdPanelOn, false);
+    }
+
+    /** As above. {@code shortcutsAnyApp}: Button shortcuts are set to work in
+     *  any app and at least one button is assigned, so the service needs every
+     *  key to catch those buttons, even with Glass as the default Home. */
+    static boolean wantsKeyFiltering(boolean glassIsHome, boolean volumePaused,
+                                     boolean holdPanelOn, boolean shortcutsAnyApp) {
+        return (homeKeyEngaged(glassIsHome, holdPanelOn) || shortcutsAnyApp) && !volumePaused;
     }
 
     /** The status to show. "Not needed" only when Glass is already the default
      *  Home and the service isn't giving it the hold-Home panel either. */
     static Status status(boolean serviceEnabled, boolean glassIsHome, boolean holdPanelOn) {
-        if (glassIsHome && !(serviceEnabled && holdPanelOn)) return Status.ALREADY_HOME;
+        return status(serviceEnabled, glassIsHome, holdPanelOn, false);
+    }
+
+    /** As above, where Button shortcuts in any app also need the service. */
+    static Status status(boolean serviceEnabled, boolean glassIsHome, boolean holdPanelOn,
+                         boolean shortcutsAnyApp) {
+        boolean needed = holdPanelOn || shortcutsAnyApp;
+        if (glassIsHome && !(serviceEnabled && needed)) return Status.ALREADY_HOME;
         return serviceEnabled ? Status.ON : Status.OFF;
+    }
+
+    /**
+     * Whether the service opens a Button shortcut's app for this key, which
+     * is bound to an app ({@code bound}) in the any-app setting. Never while
+     * Glass's home screen is in front: it handles its own shortcuts there,
+     * and its settings pages swallow them while they are being changed.
+     */
+    static boolean takesShortcut(boolean bound, boolean glassInFront) {
+        return bound && !glassInFront;
     }
 }
