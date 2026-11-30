@@ -38,9 +38,9 @@ import java.util.List;
  * Center's solid fallback, {@code 0xF0262629}, with its thin top-bright rim.
  *
  * <p>The apps (recent, favorites or most used, a launcher setting) and their
- * artwork come from the running launcher through {@link Source}. Right after
- * an update, before Glass has opened once, there is no source and the bar
- * shows only its buttons.
+ * artwork come from the running launcher through {@link Source}. When the
+ * launcher isn't running (after an update, before Glass has opened again) the
+ * service's {@link BarAppSource} stands in, reading what the launcher saved.
  */
 final class HoldHomePanel {
 
@@ -97,7 +97,10 @@ final class HoldHomePanel {
         void sleep();
     }
 
+    /** The running launcher, when there is one. */
     private static volatile Source source;
+    /** Stands in for {@link #source} while the launcher isn't running. */
+    private static volatile Source fallback;
 
     static void setSource(Source s) {
         source = s;
@@ -107,9 +110,23 @@ final class HoldHomePanel {
         if (source == s) source = null;
     }
 
+    static void setFallback(Source s) {
+        fallback = s;
+    }
+
+    static void clearFallback(Source s) {
+        if (fallback == s) fallback = null;
+    }
+
+    /** The launcher if it is running, else the stand-in, else null. */
+    private static Source current() {
+        Source s = source;
+        return s != null ? s : fallback;
+    }
+
     /** See {@link Source#panelPrefetch}. Main thread. */
     static void prefetch() {
-        Source src = source;
+        Source src = current();
         if (src == null) return;
         try {
             src.panelPrefetch();
@@ -131,6 +148,8 @@ final class HoldHomePanel {
     private Bitmap[] art = new Bitmap[0];
     private int selected;
     private boolean btOn;
+    /** The source the open bar's apps and art came from. */
+    private Source openSource;
 
     HoldHomePanel(AccessibilityService service, Actions actions) {
         this.service = service;
@@ -151,7 +170,8 @@ final class HoldHomePanel {
         if (showing) return;
         try {
             InterFonts.init(service);
-            Source src = source;
+            Source src = current();
+            openSource = src;
             apps = src != null ? src.panelApps() : Collections.<AppInfo>emptyList();
             if (apps.size() > HoldHomePanelModel.MAX_FAVORITES) {
                 apps = apps.subList(0, HoldHomePanelModel.MAX_FAVORITES);
@@ -270,7 +290,7 @@ final class HoldHomePanel {
         try {
             switch (item.kind) {
                 case FAVORITE: {
-                    Source src = source;
+                    Source src = openSource;
                     if (src != null && item.favorite < shown.size()) src.panelLaunch(shown.get(item.favorite));
                     else actions.openGlass(null);
                     break;
@@ -450,7 +470,7 @@ final class HoldHomePanel {
                 float left = x + (cw - w) / 2f, top = cy - h / 2f;
                 Bitmap a = art.length > i ? art[i] : null;
                 boolean usable = a != null && !a.isRecycled();
-                Source src = source;
+                Source src = openSource;
                 if (sel && usable && (src == null || !src.panelArtIsBare(a))) {
                     int color;
                     try {

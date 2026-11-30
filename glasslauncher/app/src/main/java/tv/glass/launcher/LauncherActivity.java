@@ -130,15 +130,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  The flat {@link #KEY_APP_ORDER} string is unchanged and stays the
      *  single source of truth for ordering; this key only records where the
      *  home/drawer boundary sits. */
-    private static final String KEY_HOME_COUNT = "home_count";
-    private static final String KEY_LAYOUT_COLUMNS = "layout_columns";
-    private static final String KEY_CARD_CORNER_PERCENT = "card_corner_percent";
+    static final String KEY_HOME_COUNT = "home_count";
+    static final String KEY_LAYOUT_COLUMNS = "layout_columns";
+    static final String KEY_CARD_CORNER_PERCENT = "card_corner_percent";
     private static final String KEY_FOCUS_BORDER_ENABLED = "focus_border_enabled";
     private static final String KEY_FOCUS_BORDER_COLOR = "focus_border_color";
     private static final String KEY_FAVORITES_BACKGROUND = "favorites_background";
-    private static final String KEY_SINGLE_ROW = "single_row";
+    static final String KEY_SINGLE_ROW = "single_row";
     private static final String KEY_WRAP_HOME_ROW = "wrap_home_row";
-    private static final String KEY_CUSTOM_ICON_BACKGROUND = "custom_icon_background";
+    static final String KEY_CUSTOM_ICON_BACKGROUND = "custom_icon_background";
     private static final String KEY_HOME_OPENS_ALL_APPS = "home_opens_all_apps";
     // Persisted remote-key→app shortcut map. Format: "kc=pkg,kc=pkg,...".
     // Keys are raw Android keycode integers (e.g. 183 = KEYCODE_PROG_RED).
@@ -152,9 +152,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // are still visible in the keymap picker so they can be bound to a
     // remote-key shortcut. Loaded once at startup into hiddenApps; saved
     // synchronously on every toggle.
-    private static final String KEY_HIDDEN      = "hidden_apps";
+    static final String KEY_HIDDEN      = "hidden_apps";
     /** Encoded package/input identity → local display-name overrides. */
-    private static final String KEY_CUSTOM_NAMES = "custom_names";
+    static final String KEY_CUSTOM_NAMES = "custom_names";
     /** Persisted "show clock" preference. true = clock pill rendered with
      *  a "EEE · h:mm a" date prefix (locale-aware short day-of-week);
      *  false = clock pill hidden entirely and no minute tick scheduled.
@@ -7933,73 +7933,21 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  animations, so there is no performance cost or compatibility risk. */
     private void launchApp(AppInfo app, View source) {
         final android.os.Bundle anim = launchAnimBundle(source);
-        // TV-input entry: switch to the passthrough source (HDMI/AV/…) via
-        // the system Live-TV app instead of starting an activity. Scale-up
-        // animation from the tile is reused. Toast if no app can switch
-        // inputs (e.g. a box with TIF inputs but no Live-TV handler).
-        if (app.tvInputId != null) {
-            if (!TvInputs.launch(this, app.tvInputId, anim)) {
+        switch (AppLaunch.start(this, app, anim)) {
+            case INPUT_UNAVAILABLE:
+                // A box with TIF inputs but no Live-TV app to switch them.
                 showError(getString(R.string.toast_input_unavailable));
-            }
-            return;
-        }
-        if (app.shortcutId != null) {
-            if (!PinnedShortcuts.launch(this, app, null, anim)) {
+                break;
+            case SHORTCUT_UNAVAILABLE:
                 showError(getString(R.string.toast_shortcut_unavailable, app.label));
-            }
-            return;
+                break;
+            case APP_UNAVAILABLE:
+                showError(getString(R.string.toast_app_unavailable));
+                break;
+            case OK:
+            default:
+                break;
         }
-        // Direct-intent fast path. PackageManager.getLaunchIntentForPackage
-        // does TWO synchronous binder calls internally
-        // (queryIntentActivities for CATEGORY_INFO, fall back to
-        // CATEGORY_LAUNCHER) to discover the launcher activity — but we
-        // already cached that activity in {@code app.component} at
-        // queryApps time, AND {@code Intent.setComponent} bypasses
-        // resolution entirely (the named activity is started directly).
-        // Skipping the binder calls saves 50-200 ms of UI-thread latency
-        // per launch on stripped TV ROMs where PackageManager is slow.
-        //
-        // The intent shape mirrors what {@code getLaunchIntentForPackage}
-        // returns (action ACTION_MAIN, category CATEGORY_LAUNCHER,
-        // package set, component overridden, flags = NEW_TASK) so apps
-        // that introspect their launching intent see exactly the same
-        // shape as before.
-        try {
-            Intent fast = new Intent(Intent.ACTION_MAIN)
-                    .addCategory(Intent.CATEGORY_LAUNCHER)
-                    .setPackage(app.packageName)
-                    .setComponent(app.component)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(fast, anim);
-            return;
-        } catch (Exception ignored) {
-            // Fall through to the legacy paths — they have caught every
-            // launch failure shape we have observed in production, so we
-            // keep them as a defensive belt-and-braces tier even when
-            // the fast path covers ~all real installs.
-        }
-        // Legacy fallback: resolve the canonical launch intent via PM
-        // (the slow path we just bypassed) and override the component.
-        // Reached only when the direct intent was rejected by the
-        // platform — extremely rare, but keeps strict-mode security
-        // policies and exotic ROMs working.
-        try {
-            Intent i = pm.getLaunchIntentForPackage(app.packageName);
-            if (i != null) {
-                i.setComponent(app.component); i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i, anim);
-                return;
-            }
-        } catch (Exception ignored) {}
-        // Final fallback: bare ACTION_MAIN + component. Same shape as the
-        // primary path minus the category + package, included as a last
-        // resort for the rarest "PM resolution refuses but explicit
-        // component still launches" case observed in CrashLogger logs.
-        try {
-            Intent d = new Intent(Intent.ACTION_MAIN);
-            d.setComponent(app.component); d.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(d, anim);
-        } catch (Exception e) { showError(getString(R.string.toast_app_unavailable)); }
     }
 
     /** Build a scale-up launch-animation options bundle anchored on
@@ -9782,63 +9730,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      * (placeholder cell stays until a future cache refresh succeeds).
      */
     private Drawable resolveIconDrawable(AppInfo app) {
-        if (app == null) return null;
-        // Request icons at 2× the device's actual screen density (the
-        // standard "give the downscaler headroom" ratio — same idea as
-        // 2x/3x web assets), capped at DENSITY_XXXHIGH (640 dpi).
-        //
-        // Why not just hardcode XXXHIGH for every device? On a TV box
-        // that already reports a high density (xhdpi+, the common case
-        // on modern TVs), 2× naturally saturates at the XXXHIGH cap, so
-        // behaviour there is unchanged. But on the boxes that actually
-        // have the bug — ones reporting a LOW density (e.g. 160 dpi =
-        // mdpi), where ri.loadIcon(pm) fetches the mdpi asset and
-        // upscales it to iconPx, looking blurry — unconditionally
-        // requesting XXXHIGH forces decoding a ~640 dpi asset (e.g. a
-        // 432×432 px adaptive-icon foreground layer) when the screen
-        // only needed roughly 320 dpi worth of sharpness. That's a 4×
-        // larger decode (and proportionally more transient ARGB_8888
-        // memory) for zero additional visible benefit, multiplied across
-        // every app on the shelf during the initial icon-load flood —
-        // exactly the moment low-RAM devices are already under the most
-        // memory pressure. Scaling the request to 2× what the device
-        // actually needs fixes the same blurry-icon bug with a request
-        // proportional to what will actually be visible.
-        int deviceDensityDpi = Math.round(density * DisplayMetrics.DENSITY_DEFAULT);
-        final int targetDensity = Math.min(deviceDensityDpi * 2, DisplayMetrics.DENSITY_XXXHIGH);
-        if (app.shortcutId != null) return PinnedShortcuts.loadIcon(this, app, targetDensity);
-        if (app.ri != null) {
-            // Fast path: ri.activityInfo already carries the icon resource ID
-            // in memory. getResourcesForApplication() does cost a binder hop
-            // into system_server the first time it's called for a given
-            // package, but PackageManager caches the returned Resources
-            // object internally, so every subsequent icon load for that
-            // same package is just a HashMap lookup.
-            ActivityInfo ai = app.ri.activityInfo;
-            if (ai != null) {
-                int iconRes = ai.getIconResource();
-                if (iconRes != 0) {
-                    try {
-                        Resources res = pm.getResourcesForApplication(ai.packageName);
-                        Drawable d = res.getDrawableForDensity(iconRes, targetDensity, null);
-                        if (d != null) return d;
-                    } catch (Exception ignored) { /* fall through */ }
-                }
-            }
-            try {
-                return app.ri.loadIcon(pm);
-            } catch (RuntimeException ignored) {
-                return null;
-            }
-        }
-        if (app.component != null) {
-            try {
-                return pm.getActivityIcon(app.component);
-            } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
-                return null;
-            }
-        }
-        return null;
+        return BannerArt.iconDrawable(this, pm, app, density);
     }
 
     // ── Banner-tile pipeline (v1.5.0) ────────────────────────────────────
@@ -9852,53 +9744,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  {@code null} if it ships none (the common case for phone-style apps —
      *  those fall back to a generated tile). */
     private Drawable resolveBannerDrawable(AppInfo app) {
-        if (app == null || app.shortcutId != null) return null;   // shortcuts have only an icon
-        try {
-            if (app.ri != null && app.ri.activityInfo != null) {
-                Drawable b = app.ri.activityInfo.loadBanner(pm);
-                if (b != null) return b;
-            }
-        } catch (RuntimeException ignored) { /* fall through */ }
-        try {
-            Drawable b = pm.getApplicationBanner(app.packageName);
-            if (b != null) return b;
-        } catch (PackageManager.NameNotFoundException | RuntimeException ignored) { /* none */ }
-        return null;
+        return BannerArt.bannerDrawable(pm, app);
     }
 
     /** Background-thread banner loader: real banner art (cover-fit) when the
      *  app provides one, else a generated tile (icon on a tinted rounded
      *  rect). Always returns a {@code BANNER_W × BANNER_H} bitmap (or null). */
     private Bitmap loadBannerBlocking(AppInfo app) {
-        if (app == null) return null;
-        final int w = tileWpx, h = bannerHpx, corner = tileCornerPx;
-        CustomIconStore customStore = customIconStore;
-        if (customStore != null) {
-            Bitmap custom = customStore.read(app.packageName);
-            if (custom != null) {
-                try {
-                    boolean plate = customIconBackground;
-                    Bitmap tile = IconRenderer.generateCustomTile(custom, w, h, corner, plate);
-                    if (tile != null && !plate && IconRenderer.hasTransparentPixels(custom)) {
-                        freeFormTiles.add(tile);
-                    }
-                    return tile;
-                } finally {
-                    if (!custom.isRecycled()) custom.recycle();
-                }
-            }
-        }
-        // TV-input tile without a user override: generated glyph + label.
-        if (app.tvInputId != null) {
-            return IconRenderer.generateInputTile(w, h, corner, app.label, density);
-        }
-        Drawable banner = resolveBannerDrawable(app);
-        if (banner != null) {
-            Bitmap b = IconRenderer.processBannerArt(banner, w, h, corner);
-            if (b != null) return b;
-        }
-        Drawable icon = resolveIconDrawable(app);
-        return IconRenderer.generateBannerTile(icon, w, h, corner);
+        return BannerArt.render(this, pm, app, customIconStore, customIconBackground,
+                tileWpx, bannerHpx, tileCornerPx, density, freeFormTiles);
     }
 
     private void preWarmBanner(AppInfo app) {
