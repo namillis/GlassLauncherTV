@@ -27,6 +27,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   and Home, Inputs, Bluetooth, Sleep and Settings buttons, over the app,
   which keeps playing. It works with the ADB setup too, and can be turned off
   on the Home button page (long-press Home then opens Recents).
+- **Recent and Most used.** The hold-Home bar now shows your most recent
+  apps by default, with Favorites and Most used (the last 30 days) as
+  options under **Hold-Home apps**. **Sort all apps** on the Apps page lists
+  the app grid by Recent or Most used under the favorites row, and Custom
+  (the default) shows your own order, which a usage sort never changes. Move
+  is off while a usage sort is on. Both read Android's Usage access, which
+  the ADB setup now turns on; otherwise OK on either setting opens the
+  system screen. The numbers stay in memory on the TV.
 - **Inter font.** The whole launcher uses Inter (Light, Regular, Medium and
   SemiBold), the closest free match to tvOS's type. It is bundled under the
   SIL Open Font License 1.1 (`Inter-LICENSE.txt`).

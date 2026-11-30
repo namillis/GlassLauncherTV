@@ -27,7 +27,7 @@ import java.util.List;
 
 /**
  * The hold-Home Control Center: holding the remote's Home button in any app
- * shows the home-row favorites and a few buttons in one bar along the bottom
+ * shows app cards and a few buttons in one bar along the bottom
  * (mockup option C, glass-tvos/design/structure/cc-overlay). The Home button
  * service ({@link HomeButtonService}) draws it as an accessibility overlay, so
  * it sits over the app without taking focus and the video behind keeps
@@ -37,9 +37,10 @@ import java.util.List;
  * Glass can't read another app's frames), so the bar uses the Control
  * Center's solid fallback, {@code 0xF0262629}, with its thin top-bright rim.
  *
- * <p>Favorites and their artwork come from the running launcher through
- * {@link Source}. Right after an update, before Glass has opened once, there
- * is no source and the bar shows only its buttons.
+ * <p>The apps (recent, favorites or most used, a launcher setting) and their
+ * artwork come from the running launcher through {@link Source}. Right after
+ * an update, before Glass has opened once, there is no source and the bar
+ * shows only its buttons.
  */
 final class HoldHomePanel {
 
@@ -70,8 +71,12 @@ final class HoldHomePanel {
 
     /** What the panel needs from the launcher. Main thread only. */
     interface Source {
-        /** The home-row favorites, in order (the panel shows the first 7). */
-        List<AppInfo> panelFavorites();
+        /** The apps to show, in order (the panel shows the first 7): recent,
+         *  favorites or most used, per the launcher's setting. */
+        List<AppInfo> panelApps();
+        /** Home went down and may become a hold: refresh what
+         *  {@link #panelApps} reads, in the background. */
+        void panelPrefetch();
         /** The app's home-row artwork if it is ready; otherwise null, and it
          *  arrives later through {@code target}. */
         Bitmap panelBanner(AppInfo app, IconTarget target);
@@ -81,7 +86,7 @@ final class HoldHomePanel {
         boolean panelHasInputs();
         boolean panelHasBluetooth();
         boolean panelBluetoothOn();
-        /** Open a favorite the same way the home row does. */
+        /** Open an app the same way the home row does. */
         void panelLaunch(AppInfo app);
     }
 
@@ -102,6 +107,17 @@ final class HoldHomePanel {
         if (source == s) source = null;
     }
 
+    /** See {@link Source#panelPrefetch}. Main thread. */
+    static void prefetch() {
+        Source src = source;
+        if (src == null) return;
+        try {
+            src.panelPrefetch();
+        } catch (RuntimeException e) {
+            Log.w(TAG, "prefetch", e);
+        }
+    }
+
     private final AccessibilityService service;
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -110,7 +126,7 @@ final class HoldHomePanel {
 
     private PanelView view;
     private boolean showing;
-    private List<AppInfo> favorites = Collections.emptyList();
+    private List<AppInfo> apps = Collections.emptyList();
     private List<HoldHomePanelModel.Item> items = Collections.emptyList();
     private Bitmap[] art = new Bitmap[0];
     private int selected;
@@ -136,20 +152,20 @@ final class HoldHomePanel {
         try {
             InterFonts.init(service);
             Source src = source;
-            favorites = src != null ? src.panelFavorites() : Collections.<AppInfo>emptyList();
-            if (favorites.size() > HoldHomePanelModel.MAX_FAVORITES) {
-                favorites = favorites.subList(0, HoldHomePanelModel.MAX_FAVORITES);
+            apps = src != null ? src.panelApps() : Collections.<AppInfo>emptyList();
+            if (apps.size() > HoldHomePanelModel.MAX_FAVORITES) {
+                apps = apps.subList(0, HoldHomePanelModel.MAX_FAVORITES);
             }
             boolean canSleep = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
-            items = HoldHomePanelModel.items(favorites.size(),
+            items = HoldHomePanelModel.items(apps.size(),
                     src != null && src.panelHasInputs(),
                     src != null && src.panelHasBluetooth(), canSleep);
             btOn = src != null && src.panelBluetoothOn();
             selected = 0;
-            art = new Bitmap[favorites.size()];
+            art = new Bitmap[apps.size()];
             view = new PanelView(service);
-            for (int i = 0; i < favorites.size(); i++) {
-                AppInfo app = favorites.get(i);
+            for (int i = 0; i < apps.size(); i++) {
+                AppInfo app = apps.get(i);
                 if (src != null) art[i] = src.panelBanner(app, new CardTarget(i, app.packageName, view));
             }
             WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
@@ -248,14 +264,14 @@ final class HoldHomePanel {
     private void activate() {
         if (selected < 0 || selected >= items.size()) return;
         HoldHomePanelModel.Item item = items.get(selected);
-        List<AppInfo> favs = favorites;
+        List<AppInfo> shown = apps;
         // Hide first, so the bar is not left over the app or screen that opens.
         hideNow();
         try {
             switch (item.kind) {
                 case FAVORITE: {
                     Source src = source;
-                    if (src != null && item.favorite < favs.size()) src.panelLaunch(favs.get(item.favorite));
+                    if (src != null && item.favorite < shown.size()) src.panelLaunch(shown.get(item.favorite));
                     else actions.openGlass(null);
                     break;
                 }
@@ -305,7 +321,7 @@ final class HoldHomePanel {
         }
     }
 
-    /** Delivers a favorite's artwork when the launcher finishes loading it. */
+    /** Delivers an app card's artwork when the launcher finishes loading it. */
     private final class CardTarget implements IconTarget {
         private final int index;
         private final String pkg;
@@ -409,7 +425,7 @@ final class HoldHomePanel {
         }
 
         @Override protected void onDraw(Canvas c) {
-            int nFav = favorites.size();
+            int nFav = apps.size();
             int nBtn = buttonCount();
             float barW = px(HoldHomePanelModel.barWidth(nFav, nBtn));
             float barBottom = getHeight() - px(HoldHomePanelModel.BAR_BOTTOM_GAP);
@@ -426,7 +442,7 @@ final class HoldHomePanel {
             float pillCx = -1;
             String pill = null;
             int idx = 0;
-            // Favorites: the selected one grows 1.10x with its own-color glow.
+            // App cards: the selected one grows 1.10x with its own-color glow.
             for (int i = 0; i < nFav; i++, idx++) {
                 boolean sel = idx == selected;
                 float s = sel ? CARD_FOCUS_SCALE : 1f;
@@ -451,7 +467,7 @@ final class HoldHomePanel {
                     fill.setColor(PLACEHOLDER);
                     c.drawRoundRect(r, corner * s, corner * s, fill);
                     text.setTextSize(px(26));
-                    CharSequence name = fit(favorites.get(i).label, w - px(24));
+                    CharSequence name = fit(apps.get(i).label, w - px(24));
                     c.drawText(name, 0, name.length(), r.centerX() - text.measureText(name, 0, name.length()) / 2f,
                             r.centerY() - (text.ascent() + text.descent()) / 2f, text);
                 }

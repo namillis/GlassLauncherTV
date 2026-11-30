@@ -40,7 +40,7 @@ final class GoogleTvSetupPlan {
 
     static List<String> setupCommands(String homeComponent,
                                       boolean hasGoogleTvLauncher, boolean hasGoogleTvSetup) {
-        ArrayList<String> commands = new ArrayList<>(4);
+        ArrayList<String> commands = new ArrayList<>(5);
         // Best effort before disabling the competing packages, then repeat
         // after the package state changes so the final HOME resolution wins.
         commands.add(setHomeCommand(homeComponent));
@@ -51,7 +51,26 @@ final class GoogleTvSetupPlan {
             commands.add("pm disable-user --user 0 " + GOOGLE_TV_LAUNCHER);
         }
         commands.add(setHomeCommand(homeComponent));
+        // Usage access for the Recent and Most used orders. Last, and best
+        // effort: the takeover works without it.
+        commands.add(grantUsageAccessCommand(homeComponent.substring(0, homeComponent.indexOf('/'))));
         return Collections.unmodifiableList(commands);
+    }
+
+    /** {@code appops set <id> GET_USAGE_STATS allow}: what the system Usage
+     *  access switch does, for this app only. */
+    static String grantUsageAccessCommand(String applicationId) {
+        if (applicationId == null || !applicationId.matches("[A-Za-z0-9_.]+")) {
+            throw new IllegalArgumentException("Invalid application ID");
+        }
+        return "appops set " + applicationId + " GET_USAGE_STATS allow";
+    }
+
+    /** Setup steps whose failure does not fail the setup: the first
+     *  set-home, which runs again after the packages are disabled, and the
+     *  closing Usage access grant. */
+    static boolean setupStepIsBestEffort(int index, int count) {
+        return index == 0 || index == count - 1;
     }
 
     static List<String> restoreCommands(String homeComponent,

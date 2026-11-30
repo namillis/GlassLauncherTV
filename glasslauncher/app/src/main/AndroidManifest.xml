@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- PERMISSIONS -->
 
@@ -63,6 +64,13 @@
          and Android TV ROMs that gate ACTION_DELETE / ACTION_UNINSTALL_PACKAGE
          behind this normal-protection-level permission. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- Usage access, for the Recent and Most used orders of the app grid
+         and the hold-Home bar. Android grants it only from the system Usage
+         access screen (or the ADB setup's appops command), never at install,
+         so declaring it alone reads nothing. The stats stay on the TV. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- HARDWARE FEATURES
          Both declared as NOT required so the APK installs on phones too

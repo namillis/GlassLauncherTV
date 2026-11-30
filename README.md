@@ -55,7 +55,7 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 
 ## What it does
 
-- **Favorites and app grid:** Keep the apps you use most on the home screen and open the full grid with one press (or with the Home button), or switch to a single row that holds every app. Reorder or hide entries with the remote.
+- **Favorites and app grid:** Keep the apps you use most on the home screen and open the full grid with one press (or with the Home button), or switch to a single row that holds every app. Reorder or hide entries with the remote. The grid can also list apps by Recent or Most used (see [Recent and Most used](#recent-and-most-used)).
 - **App customization:** Long-press an app to rename it, choose custom artwork, move it, hide it, open App info, or uninstall it.
 - **Appearance controls:** Choose 5, 6 or 7 icons per row (the favorites bar keeps its width; icons grow at 5 and shrink at 7), icon roundness, focus border and color, whether the favorites bar has its glass background, whether the home row wraps around, whether custom icons with transparency get a tile behind them, and whether the clock shows the date, time only, or nothing.
 - **Wallpapers and slideshows:** Use a single wallpaper, rotate through an image folder and its subfolders, or show the system wallpaper, including live wallpapers set by another app. Configure idle mode to hide the launcher UI and leave the wallpaper and clock visible.
@@ -70,6 +70,8 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 Normal launcher use makes no network requests. Glass Launcher has no analytics, advertising, account system, or background update service. Custom names, artwork, shortcuts, and settings stay on the device.
 
 The APK includes the `INTERNET` permission only for the explicit Google TV Home setup. That flow connects to the TV's own ADB daemon at `127.0.0.1:5555` and runs a fixed set of setup or restore commands. Photo access is requested only when you choose a slideshow folder.
+
+Recent and Most used read Android's Usage access, which you switch on (or the ADB setup does). Glass keeps those numbers in memory only to order its own lists; they are not saved or sent anywhere, and nothing is read while Custom and Favorites are chosen.
 
 The UI uses the Android SDK directly, with programmatic layouts and custom recycling views. It has no runtime AndroidX dependency or native code. R8 minifies each release. The only direct production dependency is `dadb`, which is loaded for the local ADB setup and restore flow.
 
@@ -145,8 +147,10 @@ until you allow restricted settings for Glass Launcher (**Apps → Glass Launche
 ### Hold Home for Control Center
 
 With the service on, holding Home for half a second in any app shows a bar
-along the bottom of the screen: your home-row favorites (up to seven), then
-Home, Inputs (on TVs with inputs), Bluetooth, Sleep (Android 9+) and Settings.
+along the bottom of the screen: up to seven apps, then Home, Inputs (on TVs
+with inputs), Bluetooth, Sleep (Android 9+) and Settings. The apps are your
+most recent ones by default; **Hold-Home apps** on the Home button page
+switches them to your home-row favorites or Most used.
 The app keeps playing behind it. Left and Right move, OK opens, and Back or
 Home closes it; volume and play/pause still reach the app. It closes by itself
 after 15 seconds without a key press.
@@ -155,6 +159,24 @@ It works with the ADB setup too: there the service is only needed for this
 bar. Turn it off with **Hold Home for Control Center** on the Home button page;
 long-press Home then opens Recents, and with the ADB setup the service stops
 seeing keys at all.
+
+## Recent and Most used
+
+Two settings can order apps by how you use them:
+
+- **Sort all apps** (Settings → Apps & shortcuts): Custom (your order, the
+  default), Recent (last opened first) or Most used (most time in the last 30
+  days). The top row of the grid always shows your favorites as they are, and
+  apps with no recent use (TV inputs and pinned shortcuts included) follow in
+  your order. Move is off while Recent or Most used is chosen, so your custom
+  order is never overwritten; switching back to Custom shows it unchanged.
+- **Hold-Home apps** (Settings → Default home & backup → Home button): Recent
+  (the default), Favorites or Most used.
+
+Both need Android's Usage access. The ADB setup turns it on (if you ran it
+before this version, running **Use Glass Launcher as Home** again adds it);
+otherwise press OK on either setting to open the Usage access screen and
+switch on Glass Launcher. Until then, the grid keeps your order and the bar shows favorites.
 
 ## License
 

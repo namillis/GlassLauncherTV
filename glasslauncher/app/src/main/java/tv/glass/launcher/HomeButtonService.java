@@ -193,7 +193,12 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                     homeHeld = true;
                     longRan = false;
                     handler.removeCallbacks(longPressTimer);
-                    if (holdPanelOn) handler.postDelayed(longPressTimer, LONG_PRESS_MS);
+                    if (holdPanelOn) {
+                        handler.postDelayed(longPressTimer, LONG_PRESS_MS);
+                        // Read fresh usage now, so a Recent bar is current
+                        // by the time the hold opens it.
+                        HoldHomePanel.prefetch();
+                    }
                 }
                 return true;
             }

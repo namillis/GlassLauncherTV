@@ -34,15 +34,33 @@ public class GoogleTvSetupPlanTest {
                 "cmd package set-home-activity --user 0 tv.glass.launcher.debug/tv.glass.launcher.LauncherActivity",
                 "pm disable-user --user 0 com.google.android.tungsten.setupwraith",
                 "pm disable-user --user 0 com.google.android.apps.tv.launcherx",
-                "cmd package set-home-activity --user 0 tv.glass.launcher.debug/tv.glass.launcher.LauncherActivity"
+                "cmd package set-home-activity --user 0 tv.glass.launcher.debug/tv.glass.launcher.LauncherActivity",
+                "appops set tv.glass.launcher.debug GET_USAGE_STATS allow"
         ), commands);
     }
 
     @Test public void setupCommands_skipPackagesNotInstalledOnDevice() {
         assertEquals(Arrays.asList(
                 GoogleTvSetupPlan.setHomeCommand(DEBUG_HOME),
-                GoogleTvSetupPlan.setHomeCommand(DEBUG_HOME)
+                GoogleTvSetupPlan.setHomeCommand(DEBUG_HOME),
+                GoogleTvSetupPlan.grantUsageAccessCommand("tv.glass.launcher.debug")
         ), GoogleTvSetupPlan.setupCommands(DEBUG_HOME, false, false));
+    }
+
+    @Test public void setupCommands_onlyFirstSetHomeAndUsageGrantAreBestEffort() {
+        List<String> commands = GoogleTvSetupPlan.setupCommands(DEBUG_HOME, true, true);
+        int n = commands.size();
+        assertTrue(GoogleTvSetupPlan.setupStepIsBestEffort(0, n));
+        for (int i = 1; i < n - 1; i++) {
+            assertFalse(commands.get(i), GoogleTvSetupPlan.setupStepIsBestEffort(i, n));
+        }
+        assertTrue(GoogleTvSetupPlan.setupStepIsBestEffort(n - 1, n));
+        assertTrue(commands.get(n - 1).startsWith("appops set "));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void grantUsageAccessCommand_rejectsUnsafeApplicationId() {
+        GoogleTvSetupPlan.grantUsageAccessCommand("tv.glass.launcher;reboot");
     }
 
     @Test public void restoreCommands_enableOnlyInstalledGooglePackages() {
