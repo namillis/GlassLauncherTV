@@ -79,6 +79,28 @@ public class HomeGlassTest {
         assertEquals(60, (2 * HomeGlass.GEAR_INSET_DP + HomeGlass.GEAR_DP) * DP);
     }
 
+    @Test public void idleBubble_closesAroundTheTime() {
+        int pad = HomeGlass.BUBBLE_TIME_START_DP * DP;        // 22 px
+        int awake = HomeGlass.BUBBLE_MIN_WIDTH_DP * DP;       // 178 px
+        int timeEnd = pad + 70;                               // "3:21"
+        assertEquals(awake, HomeGlass.idleGlassWidth(awake, timeEnd, pad, 0f));
+        // 22 px on each side of the time.
+        assertEquals(114, HomeGlass.idleGlassWidth(awake, timeEnd, pad, 1f));
+        int half = HomeGlass.idleGlassWidth(awake, timeEnd, pad, 0.5f);
+        assertTrue(half > 114 && half < awake);
+    }
+
+    @Test public void idleBubble_withNothingLeftKeepsItsWidth() {
+        // The big clock: the bubble held only the gear, so its glass fades.
+        assertEquals(60, HomeGlass.idleGlassWidth(60, 0, 22, 1f));
+    }
+
+    @Test public void idleBubble_neverGrowsOrOvershoots() {
+        assertEquals(100, HomeGlass.idleGlassWidth(100, 95, 22, 1f));
+        assertEquals(178, HomeGlass.idleGlassWidth(178, 92, 22, -1f));
+        assertEquals(114, HomeGlass.idleGlassWidth(178, 92, 22, 2f));
+    }
+
     @Test public void message_sits16pxUnderTheBubble() {
         assertEquals(126, HomeGlass.toastTopDp() * DP);
         assertEquals(230, (HomeGlass.toastTopDp() + HomeGlass.TOAST_HEIGHT_DP) * DP);

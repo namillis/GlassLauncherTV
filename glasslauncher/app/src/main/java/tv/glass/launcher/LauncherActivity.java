@@ -611,8 +611,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private int clockMode = CLOCK_STATUS;
     /** Glass capsule behind the toolbar buttons; hosts {@link #clockView}
      *  in {@link #CLOCK_STATUS} mode, hidden otherwise. */
-    private FrameLayout statusCapsule;
+    private StatusBubble statusCapsule;
     private WallpaperBlurView statusCapsuleBlur;
+    /** Closes or opens {@link #statusCapsule} for idle mode. */
+    private android.animation.ValueAnimator statusIdleAnim;
     /** Network-lost badge inside the bubble (H1B). */
     private ImageView statusBadge;
     /** Width of the toolbar button cluster the capsule wraps. */
@@ -2566,6 +2568,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         drawerBlurLayer = null;
         legacyGridBlurCapturePending = false;
         wallpaperFront = null; wallpaperBack = null; clockView = null; shelf = null;
+        if (statusIdleAnim != null) statusIdleAnim.cancel();
+        statusIdleAnim = null;
         statusCapsule = null; statusCapsuleBlur = null;
         drawer = null;
         netBtn = null; favoritesBlurLayer = null; ringView = null; root = null;
@@ -11495,7 +11499,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     /** Fade home UI in (active=false) or out (active=true).
      *  Views hidden: shelf and its blur layer, btBtn, netBtn, mapperBtnView, ringView.
-     *  Views kept visible: wallpaper (always), clockView (always).
+     *  Views kept visible: wallpaper (always), clockView (always). The clock
+     *  bubble closes around the time and the network-lost badge, or fades
+     *  when it holds neither (see {@link StatusBubble}).
      *  Duration: 500 ms out, 250 ms in — smooth but snappy. */
     private void applyIdleHide(boolean hide) {
         if (idleHideActive == hide) return;
@@ -11510,10 +11516,44 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (blur != null) blur.animate().alpha(target).setDuration(dur).start();
         if (bb   != null) bb  .animate().alpha(hide ? 0f : 0.6f).setDuration(dur).start();
         if (nb   != null) nb  .animate().alpha(hide ? 0f : 0.6f).setDuration(dur).start();
-        if (mb   != null) mb  .animate().alpha(hide ? 0f : GEAR_IDLE_ALPHA).setDuration(dur).start();
+        // The gear goes before the bubble closes over its place and comes
+        // back after it opens, so it never shows outside the glass.
+        if (mb   != null) {
+            mb.animate().alpha(hide ? 0f : GEAR_IDLE_ALPHA)
+                    .setStartDelay(hide ? 0L : IDLE_GEAR_SHOW_DELAY_MS)
+                    .setDuration(hide ? IDLE_GEAR_HIDE_MS : dur - IDLE_GEAR_SHOW_DELAY_MS).start();
+            // The animator keeps its delay; the gear's focus scale must not.
+            mb.animate().setStartDelay(0L);
+        }
         if (rv   != null) rv  .animate().alpha(target).setDuration(dur).start();
+        animateStatusBubbleIdle(hide, dur);
         // Clock stays fully visible — it is the reason idle-hide exists
         // (wallpaper + clock, nothing else).
+    }
+
+    /** Idle mode: the gear fades out over this, and the clock bubble starts
+     *  closing around the time just before it ends. */
+    private static final long IDLE_GEAR_HIDE_MS = 250L;
+    private static final long IDLE_BUBBLE_CLOSE_DELAY_MS = 150L;
+    /** Waking: the bubble opens first, and the gear fades in after this. */
+    private static final long IDLE_GEAR_SHOW_DELAY_MS = 100L;
+    private static final long IDLE_BUBBLE_OPEN_MS = 200L;
+
+    /** Close the clock bubble around the time for idle mode (it ends with
+     *  the other fades, {@code dur}), or open it again. */
+    private void animateStatusBubbleIdle(boolean hide, long dur) {
+        android.animation.ValueAnimator old = statusIdleAnim;
+        if (old != null) old.cancel();
+        statusIdleAnim = null;
+        StatusBubble bubble = statusCapsule;
+        if (bubble == null) return;
+        android.animation.ValueAnimator a =
+                android.animation.ValueAnimator.ofFloat(bubble.idle(), hide ? 1f : 0f);
+        a.setStartDelay(hide ? IDLE_BUBBLE_CLOSE_DELAY_MS : 0L);
+        a.setDuration(hide ? dur - IDLE_BUBBLE_CLOSE_DELAY_MS : IDLE_BUBBLE_OPEN_MS);
+        a.addUpdateListener(v -> bubble.setIdle((float) v.getAnimatedValue()));
+        statusIdleAnim = a;
+        a.start();
     }
 
     /** Commit the chosen folder: store its key, start the slideshow.
@@ -11982,7 +12022,93 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Glass capsule sized to wrap the toolbar button cluster, with room on
      *  its left for the time in {@link #CLOCK_STATUS} mode. Not focusable;
      *  the buttons above it keep their own focus handling. */
-    private FrameLayout buildStatusCapsule() {
+    /** The clock bubble (H1B). Its width comes from the time and the gear
+     *  spacer only. In idle mode ({@link #setIdle}) the gear is hidden, so
+     *  the glass closes around what stays (the time, the network-lost
+     *  badge) and keeps its start edge, so the time doesn't move; with
+     *  nothing left (the big clock), the glass fades instead. The bubble's
+     *  bounds don't change, only its glass layers', so nothing else on the
+     *  home screen moves. */
+    private final class StatusBubble extends FrameLayout {
+        /** Full-size glass layers: the blur and the rim. */
+        final List<View> glass = new ArrayList<>(2);
+        /** Holds the bubble open around the gear; hidden in idle mode. */
+        View gearSpacer;
+        private final float radius;
+        /** 0 awake .. 1 idle. */
+        private float idle;
+        private int glassLeft, glassRight;
+
+        StatusBubble(Context context, float radius) {
+            super(context);
+            this.radius = radius;
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(glassLeft, 0, glassRight, view.getHeight(),
+                            StatusBubble.this.radius);
+                }
+            });
+            setClipToOutline(true);
+        }
+
+        float idle() { return idle; }
+
+        void setIdle(float t) {
+            if (t == idle) return;
+            idle = t;
+            requestLayout();
+        }
+
+        /** The full-size glass layers would otherwise claim the whole
+         *  screen width under a wrap-content measure. */
+        @Override protected void onMeasure(int widthSpec, int heightSpec) {
+            int width = getPaddingLeft() + getPaddingRight();
+            int content = 0;
+            for (int i = 0, n = getChildCount(); i < n; i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == View.GONE) continue;
+                ViewGroup.MarginLayoutParams clp =
+                        (ViewGroup.MarginLayoutParams) child.getLayoutParams();
+                if (clp.width == ViewGroup.LayoutParams.MATCH_PARENT) continue;
+                measureChildWithMargins(child, widthSpec, 0, heightSpec, 0);
+                content = Math.max(content, child.getMeasuredWidth()
+                        + clp.getMarginStart() + clp.getMarginEnd());
+            }
+            width += content;
+            width = Math.max(width, getMinimumWidth());
+            if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
+                width = Math.min(width, MeasureSpec.getSize(widthSpec));
+            }
+            super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                    heightSpec);
+        }
+
+        @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
+            super.onLayout(changed, l, t, r, b);
+            int w = r - l, h = b - t;
+            boolean rtl = getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            // How far the content that stays reaches from the start edge.
+            int contentEnd = 0;
+            for (int i = 0, n = getChildCount(); i < n; i++) {
+                View child = getChildAt(i);
+                if (child.getVisibility() == View.GONE || child == gearSpacer
+                        || glass.contains(child)) continue;
+                contentEnd = Math.max(contentEnd, rtl ? w - child.getLeft() : child.getRight());
+            }
+            int gw = HomeGlass.idleGlassWidth(w, contentEnd,
+                    dp(HomeGlass.BUBBLE_TIME_START_DP), idle);
+            glassLeft = rtl ? w - gw : 0;
+            glassRight = glassLeft + gw;
+            float alpha = contentEnd > 0 ? 1f : 1f - idle;
+            for (View g : glass) {
+                g.layout(glassLeft, 0, glassRight, h);
+                g.setAlpha(alpha);
+            }
+            invalidateOutline();
+        }
+    }
+
+    private StatusBubble buildStatusCapsule() {
         // H1B: tvOS's 178 x 60 bubble holding the time and the one gear
         // button (the gear itself is a separate focusable view on top).
         int height = dp(HomeGlass.BUBBLE_HEIGHT_DP);
@@ -11991,32 +12117,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // first network callback arrives.
         netState = computeNetState();
 
-        FrameLayout capsule = new FrameLayout(this) {
-            /** Width comes from the time and the button spacer only. The
-             *  full-size glass layers would otherwise claim the whole
-             *  screen width under a wrap-content measure. */
-            @Override protected void onMeasure(int widthSpec, int heightSpec) {
-                int width = getPaddingLeft() + getPaddingRight();
-                int content = 0;
-                for (int i = 0, n = getChildCount(); i < n; i++) {
-                    View child = getChildAt(i);
-                    if (child.getVisibility() == View.GONE) continue;
-                    ViewGroup.MarginLayoutParams clp =
-                            (ViewGroup.MarginLayoutParams) child.getLayoutParams();
-                    if (clp.width == ViewGroup.LayoutParams.MATCH_PARENT) continue;
-                    measureChildWithMargins(child, widthSpec, 0, heightSpec, 0);
-                    content = Math.max(content, child.getMeasuredWidth()
-                            + clp.getMarginStart() + clp.getMarginEnd());
-                }
-                width += content;
-                width = Math.max(width, getMinimumWidth());
-                if (MeasureSpec.getMode(widthSpec) != MeasureSpec.UNSPECIFIED) {
-                    width = Math.min(width, MeasureSpec.getSize(widthSpec));
-                }
-                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                        heightSpec);
-            }
-        };
+        StatusBubble capsule = new StatusBubble(this, height / 2f);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, height);
         lp.gravity = Gravity.TOP | Gravity.END;
         lp.topMargin = dp(HomeGlass.BUBBLE_TOP_DP);
@@ -12024,29 +12125,27 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         capsule.setLayoutParams(lp);
         capsule.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         final float radius = height / 2f;
-        capsule.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-            }
-        });
-        capsule.setClipToOutline(true);
 
         if (!systemWallpaper) {
             WallpaperBlurView blur = new WallpaperBlurView(this, 0f, 0f, true, radius,
                     TvGlass.LIVE_BLUR_RADIUS_PX[TvGlass.SOURCE_CAPSULE]);
             blur.setSurface(TvGlass.CAPSULE);
             capsule.addView(blur, new FrameLayout.LayoutParams(MATCH, MATCH));
+            capsule.glass.add(blur);
             statusCapsuleBlur = blur;
         }
         View glass = new View(this);
         glass.setBackground(new TvGlassRim(TvGlass.RIM_CAPSULE, -1f));
         capsule.addView(glass, new FrameLayout.LayoutParams(MATCH, MATCH));
+        capsule.glass.add(glass);
         // Holds the bubble open around the gear even without the time
         // (big clock on: a 60 x 60 bubble with only the gear).
         FrameLayout.LayoutParams spacerLp = new FrameLayout.LayoutParams(
                 statusClusterW + dp(HomeGlass.GEAR_INSET_DP), MATCH);
         spacerLp.gravity = Gravity.END;
-        capsule.addView(new View(this), spacerLp);
+        View spacer = new View(this);
+        capsule.addView(spacer, spacerLp);
+        capsule.gearSpacer = spacer;
         // Network-lost badge: an amber glyph that grows the bubble to the
         // left of the time. GONE while a network is up.
         ImageView badge = new ImageView(this);
