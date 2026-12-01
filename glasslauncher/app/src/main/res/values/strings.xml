@@ -201,6 +201,8 @@
     <string name="settings_desc_all_apps_sort_custom">Your own order. Change it with Move</string>
     <string name="settings_desc_all_apps_sort_recent">Last opened first, after favorites. Move needs Custom</string>
     <string name="settings_desc_all_apps_sort_most_used">Most used in 30 days first, after favorites. Move needs Custom</string>
+    <string name="settings_desc_all_apps_sort_recent_row">Last opened first. Move needs Custom</string>
+    <string name="settings_desc_all_apps_sort_most_used_row">Most used in 30 days first. Move needs Custom</string>
     <string name="settings_desc_all_apps_sort_needs_access">Your order until you allow Usage access with OK</string>
     <string name="settings_value_custom">Custom</string>
     <string name="settings_value_recent">Recent</string>

@@ -148,4 +148,42 @@ public class AppUsageTest {
         assertTrue(AppUsage.barNeedsUsage(AppUsage.BAR_RECENT));
         assertTrue(AppUsage.barNeedsUsage(AppUsage.BAR_MOST_USED));
     }
+
+    @Test public void singleRowOrder_ranksTheWholeRowWithNoFixedFavorites() {
+        List<String> custom = Arrays.asList("a", "b", "c", "d", "tvinput://hdmi1");
+        Map<String, AppUsage.Stat> u = usage("d", 400, 10, "a", 100, 90, "c", 300, 20);
+        assertEquals(Arrays.asList("d", "c", "a", "b", "tvinput://hdmi1"),
+                AppUsage.singleRowOrder(custom, ID, u, AppUsage.SORT_RECENT));
+        assertEquals(Arrays.asList("a", "c", "d", "b", "tvinput://hdmi1"),
+                AppUsage.singleRowOrder(custom, ID, u, AppUsage.SORT_MOST_USED));
+    }
+
+    @Test public void singleRowOrder_customOrNoUsageIsTheListItself() {
+        List<String> custom = Arrays.asList("a", "b", "c");
+        Map<String, AppUsage.Stat> u = usage("c", 300, 20);
+        assertSame(custom, AppUsage.singleRowOrder(custom, ID, u, AppUsage.SORT_CUSTOM));
+        assertSame(custom, AppUsage.singleRowOrder(custom, ID, null, AppUsage.SORT_RECENT));
+        assertEquals(Arrays.asList("a", "b", "c"), custom);
+    }
+
+    @Test public void withUse_marksTheAppAsJustUsedAndKeepsItsTime() {
+        Map<String, AppUsage.Stat> u = usage("a", 100, 70, "b", 500, 5);
+        Map<String, AppUsage.Stat> after = AppUsage.withUse(u, "a", 900);
+        assertEquals(900, after.get("a").lastUsedMs);
+        assertEquals(70, after.get("a").foregroundMs);
+        assertEquals(500, after.get("b").lastUsedMs);
+        // The input map is left alone.
+        assertEquals(100, u.get("a").lastUsedMs);
+        // Under Recent the app just opened leads the row.
+        assertEquals(Arrays.asList("a", "b", "c"),
+                AppUsage.singleRowOrder(Arrays.asList("b", "c", "a"), ID, after, AppUsage.SORT_RECENT));
+    }
+
+    @Test public void withUse_neverMovesLastUseBackAndAddsMissingApps() {
+        Map<String, AppUsage.Stat> u = usage("a", 1000, 3);
+        assertEquals(1000, AppUsage.withUse(u, "a", 400).get("a").lastUsedMs);
+        AppUsage.Stat added = AppUsage.withUse(null, "z", 50).get("z");
+        assertEquals(50, added.lastUsedMs);
+        assertEquals(0, added.foregroundMs);
+    }
 }

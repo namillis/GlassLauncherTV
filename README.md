@@ -181,6 +181,11 @@ Two settings can order apps by how you use them:
   apps with no recent use (TV inputs and pinned shortcuts included) follow in
   your order. Move is off while Recent or Most used is chosen, so your custom
   order is never overwritten; switching back to Custom shows it unchanged.
+  In single-row mode there are no separate favorites, so the whole row is
+  sorted. The row never reorders while you move along it: it takes new usage
+  when you come back to Glass, before your first key press, and an app opened
+  from the row is already at the front under Recent when you return. Focus
+  comes back to the app you left.
 - **Hold-Home apps** (Settings → Default home & backup → Home button): Recent
   (the default), Favorites or Most used.
 

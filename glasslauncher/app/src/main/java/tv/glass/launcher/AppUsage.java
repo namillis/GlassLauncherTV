@@ -2,11 +2,13 @@ package tv.glass.launcher;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Usage-based ordering for the All apps grid and the hold-Home bar.
+ * Usage-based ordering for the All apps grid, the single home row and the
+ * hold-Home bar.
  *
  * <p>Usage comes from Android's Usage access ({@link UsageAccess}). This class
  * only orders lists, so it stays Android-free and unit-tested
@@ -139,6 +141,29 @@ final class AppUsage {
         out.addAll(visible.subList(0, hc));
         out.addAll(rank(visible.subList(hc, visible.size()), key, usage,
                 sort == SORT_MOST_USED));
+        return out;
+    }
+
+    /**
+     * What the single home row shows. It has no separate favorites, so the
+     * whole row is ranked. Custom, or no usage data, returns {@code visible}
+     * itself.
+     */
+    static <T> List<T> singleRowOrder(List<T> visible, Key<T> key,
+                                      Map<String, Stat> usage, int sort) {
+        return allAppsOrder(visible, 0, key, usage, sort);
+    }
+
+    /**
+     * {@code usage} with {@code key} marked as last used at {@code nowMs}, for
+     * an app Glass just opened that Android has not counted yet. Returns a new
+     * map and keeps the app's foreground time; {@code usage} is left alone.
+     */
+    static Map<String, Stat> withUse(Map<String, Stat> usage, String key, long nowMs) {
+        HashMap<String, Stat> out = usage == null ? new HashMap<>() : new HashMap<>(usage);
+        Stat old = out.get(key);
+        out.put(key, old == null ? new Stat(nowMs, 0L)
+                : new Stat(Math.max(old.lastUsedMs, nowMs), old.foregroundMs));
         return out;
     }
 
