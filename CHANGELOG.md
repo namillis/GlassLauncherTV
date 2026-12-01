@@ -144,6 +144,14 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **7 icons per row no longer runs off the home bar.** The row used to
   start too far right, so its last icon ran past the bar's edge, and after
   All apps it sat flat against the left edge. It is now centered.
+- **The Home button keeps working on TCL TVs after Glass updates.** TCL's
+  system blocks Android from restarting the Home button service unless TCL
+  Guard's Auto Launch Permission allows Glass, so after an update, or when
+  the TV closed Glass to free memory, the service stayed off while still
+  switched on. The ADB setup now allows Auto Launch for Glass, and the Home
+  button page shows a TCL Auto Launch row with the steps when it isn't
+  allowed. A service that Android stopped now shows as Stopped, with a
+  Restart Home button row, instead of On.
 
 ## [1.0.9] — 2026-11-20
 

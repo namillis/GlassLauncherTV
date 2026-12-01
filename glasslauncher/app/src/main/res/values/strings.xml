@@ -169,7 +169,7 @@
     <!-- Sideload-only Google TV setup. Commands run over the TV's own local
          ADB daemon after the user accepts Android's authorization dialog. -->
     <string name="google_tv_setup_title">Set up Glass Launcher as Home</string>
-    <string name="google_tv_setup_message">First enable Network debugging in Developer options. Then continue and accept the one-time debugging authorization prompt.\n\nGlass Launcher will become the system Home app and disable Google TV Home, which removes the Google TV quick-settings sidebar. It also turns on Usage access so Glass can list apps by recent and most used; that data stays on the TV. The change survives normal restarts.</string>
+    <string name="google_tv_setup_message">First enable Network debugging in Developer options. Then continue and accept the one-time debugging authorization prompt.\n\nGlass Launcher will become the system Home app and disable Google TV Home, which removes the Google TV quick-settings sidebar. It also turns on Usage access so Glass can list apps by recent and most used; that data stays on the TV. On TCL TVs it also allows Auto Launch for Glass, so the Home button keeps working after updates. The change survives normal restarts.</string>
     <string name="google_tv_setup_confirm">Set up</string>
     <string name="google_tv_restore_title">Restore Google TV Home</string>
     <string name="google_tv_restore_message">This re-enables the Google TV launcher and setup packages. You may be asked which Home app to use the next time you press Home.</string>
@@ -189,6 +189,14 @@
     <string name="settings_desc_home_button_on">Opens the accessibility screen to switch it on</string>
     <string name="settings_row_home_button_off">Turn off Home button</string>
     <string name="settings_desc_home_button_off">Opens the accessibility screen to switch it off</string>
+    <string name="settings_row_home_button_restart">Restart Home button</string>
+    <string name="settings_desc_home_button_restart">Android stopped it. On the next screen, turn it off and on again</string>
+    <!-- TCL TVs (see TclAutoLaunch): TCL Guard's Auto Launch Permission. -->
+    <string name="settings_row_tcl_auto_launch">TCL Auto Launch</string>
+    <string name="settings_desc_tcl_auto_launch">Without it, the Home button stops after updates. OK shows how</string>
+    <string name="tcl_auto_launch_title">Allow Auto Launch</string>
+    <string name="tcl_auto_launch_message">TCL TVs only let Android restart the Home button if Glass may launch on its own. Without that, the Home button stops after Glass updates or when the TV runs low on memory.\n\nOn the next screen, set Auto manager to Closed, then allow %1$s.</string>
+    <string name="toast_no_tcl_settings">Cannot open TCL\'s Auto Launch settings</string>
     <string name="settings_home_button_already_home">Glass is already the default Home. The service is only needed to hold Home for Control Center.</string>
     <string name="settings_row_hold_home">Hold Home for Control Center</string>
     <string name="settings_desc_hold_home">Your apps and quick buttons over any app</string>
@@ -211,6 +219,7 @@
     <string name="settings_home_button_note_running">Google TV Home keeps running in the background, so there is no memory saving like the ADB setup.</string>
     <string name="settings_home_button_note_wallpaper">While Glass is not the default Home, the system wallpaper and pinned shortcuts do not apply.</string>
     <string name="home_button_status_not_needed">Not needed</string>
+    <string name="home_button_status_stopped">Stopped</string>
     <string name="home_button_consent_title">Turn on the Home button</string>
     <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, and, if you set Button shortcuts to work in any app, the buttons you assigned. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
     <string name="home_button_consent_confirm">Continue</string>

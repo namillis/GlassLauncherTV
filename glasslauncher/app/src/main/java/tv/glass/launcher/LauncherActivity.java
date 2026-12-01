@@ -9084,6 +9084,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean glassIsHome = glassIsDefaultHome();
             boolean enabled = isHomeButtonServiceEnabled();
+            boolean stopped = homeButtonStatus() == HomeOverridePlan.Status.STOPPED;
             rows.add(SettingsSheet.Row.info("home_button_status",
                     getString(R.string.settings_home_button_status, homeButtonStatusLabel())));
             if (glassIsHome) {
@@ -9091,15 +9092,29 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         getString(R.string.settings_home_button_already_home)));
             }
             rows.add(new SettingsSheet.Row("home_button_toggle",
-                    getString(enabled ? R.string.settings_row_home_button_off
+                    getString(stopped ? R.string.settings_row_home_button_restart
+                            : enabled ? R.string.settings_row_home_button_off
                                       : R.string.settings_row_home_button_on))
-                    .description(getString(enabled ? R.string.settings_desc_home_button_off
-                                                   : R.string.settings_desc_home_button_on))
+                    .description(getString(stopped ? R.string.settings_desc_home_button_restart
+                            : enabled ? R.string.settings_desc_home_button_off
+                                      : R.string.settings_desc_home_button_on))
                     .onActivate(() -> {
                         hideSettingsPanel();
                         if (enabled) openHomeButtonAccessibilitySettings();
                         else showHomeButtonConsent();
                     }));
+            // TCL TVs: without Auto Launch the service stops after updates.
+            if (TclAutoLaunch.needsAttention(enabled, TclAutoLaunch.mode(this))) {
+                rows.add(new SettingsSheet.Row("tcl_auto_launch",
+                        getString(R.string.settings_row_tcl_auto_launch))
+                        .description(getString(R.string.settings_desc_tcl_auto_launch))
+                        .value(getString(R.string.settings_value_open,
+                                getString(R.string.settings_value_off)), SettingsSheet.VALUE_LINK)
+                        .onActivate(() -> {
+                            hideSettingsPanel();
+                            showTclAutoLaunchSteps();
+                        }));
+            }
             rows.add(onOffRow("hold_home", R.string.settings_row_hold_home,
                     R.string.settings_desc_hold_home, holdHomeOn(), this::toggleHoldHome));
             rows.add(barAppsRow());
@@ -9135,8 +9150,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** The service is doing real work when it is on AND Glass is not already
      *  the default Home, hold-Home is on, or Button shortcuts work in any app. */
     private boolean homeButtonActive() {
-        return HomeOverridePlan.status(isHomeButtonServiceEnabled(), glassIsDefaultHome(),
-                holdHomeOn(), shortcutsAnyAppActive()) == HomeOverridePlan.Status.ON;
+        return homeButtonStatus() == HomeOverridePlan.Status.ON;
+    }
+
+    /** The service runs in this process, so {@link HomeButtonService#isConnected}
+     *  tells a switched-on service the system isn't running (Stopped). */
+    private HomeOverridePlan.Status homeButtonStatus() {
+        return HomeOverridePlan.status(isHomeButtonServiceEnabled(),
+                HomeButtonService.isConnected(), glassIsDefaultHome(), holdHomeOn(),
+                shortcutsAnyAppActive());
     }
 
     /** The "Hold Home for Control Center" setting (on by default). The service
@@ -9153,10 +9175,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     private String homeButtonStatusLabel() {
-        HomeOverridePlan.Status status = HomeOverridePlan.status(isHomeButtonServiceEnabled(),
-                glassIsDefaultHome(), holdHomeOn(), shortcutsAnyAppActive());
-        switch (status) {
+        switch (homeButtonStatus()) {
             case ON:           return getString(R.string.settings_value_on);
+            case STOPPED:      return getString(R.string.home_button_status_stopped);
             case ALREADY_HOME: return getString(R.string.home_button_status_not_needed);
             case OFF:
             default:           return getString(R.string.settings_value_off);
@@ -9184,6 +9205,42 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (positive != null) positive.requestFocus();
         });
         dialog.show();
+    }
+
+    /** TCL TVs: say what to do on TCL's Auto Launch Permission page, then
+     *  open it. TCL's list shows Glass by its app label. */
+    private void showTclAutoLaunchSteps() {
+        AlertDialog existing = googleTvSetupDialog;
+        if (existing != null && existing.isShowing()) existing.dismiss();
+        CharSequence label = getApplicationInfo().loadLabel(getPackageManager());
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.tcl_auto_launch_title)
+                .setMessage(getString(R.string.tcl_auto_launch_message, label))
+                .setPositiveButton(R.string.home_button_consent_confirm,
+                        (ignored, which) -> openTclAutoLaunchSettings())
+                .setNegativeButton(android.R.string.cancel, null)
+                .create();
+        googleTvSetupDialog = dialog;
+        dialog.setOnDismissListener(ignored -> {
+            if (googleTvSetupDialog == dialog) googleTvSetupDialog = null;
+        });
+        dialog.setOnShowListener(ignored -> {
+            View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (positive != null) positive.requestFocus();
+        });
+        dialog.show();
+    }
+
+    private void openTclAutoLaunchSettings() {
+        for (Intent intent : TclAutoLaunch.settingsIntents()) {
+            try {
+                startActivity(intent);
+                return;
+            } catch (RuntimeException e) {
+                // Not on this TCL Guard version: try the next screen.
+            }
+        }
+        showError(getString(R.string.toast_no_tcl_settings));
     }
 
     /** Open the per-service accessibility screen (API 31+) so the user lands

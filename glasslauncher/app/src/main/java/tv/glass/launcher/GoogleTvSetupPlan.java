@@ -51,10 +51,23 @@ final class GoogleTvSetupPlan {
             commands.add("pm disable-user --user 0 " + GOOGLE_TV_LAUNCHER);
         }
         commands.add(setHomeCommand(homeComponent));
-        // Usage access for the Recent and Most used orders. Last, and best
-        // effort: the takeover works without it.
-        commands.add(grantUsageAccessCommand(homeComponent.substring(0, homeComponent.indexOf('/'))));
+        // Usage access for the Recent and Most used orders, then TCL's Auto
+        // Launch for the Home button service. Last, and best effort: the
+        // takeover works without them, and only TCL TVs have the second one.
+        String applicationId = homeComponent.substring(0, homeComponent.indexOf('/'));
+        commands.add(grantUsageAccessCommand(applicationId));
+        commands.add(allowAutoLaunchCommand(applicationId));
         return Collections.unmodifiableList(commands);
+    }
+
+    /** {@code appops set <id> APP_AUTO_START allow}: what TCL's Auto Launch
+     *  Permission switch does, for this app only (see {@link TclAutoLaunch}).
+     *  Fails harmlessly on TVs without that app op. */
+    static String allowAutoLaunchCommand(String applicationId) {
+        if (applicationId == null || !applicationId.matches("[A-Za-z0-9_.]+")) {
+            throw new IllegalArgumentException("Invalid application ID");
+        }
+        return "appops set " + applicationId + " APP_AUTO_START allow";
     }
 
     /** {@code appops set <id> GET_USAGE_STATS allow}: what the system Usage
@@ -68,9 +81,9 @@ final class GoogleTvSetupPlan {
 
     /** Setup steps whose failure does not fail the setup: the first
      *  set-home, which runs again after the packages are disabled, and the
-     *  closing Usage access grant. */
+     *  closing Usage access and Auto Launch grants. */
     static boolean setupStepIsBestEffort(int index, int count) {
-        return index == 0 || index == count - 1;
+        return index == 0 || index >= count - 2;
     }
 
     static List<String> restoreCommands(String homeComponent,
