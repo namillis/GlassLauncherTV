@@ -1,4 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Glass Launcher Debug</string>
+    <!-- Key probe (debug builds only): see KeyProbe. -->
+    <string name="key_probe_title">Key probe</string>
+    <string name="key_probe_row_desc">Debug: lists each remote key the Home button service sees</string>
+    <string name="key_probe_help">Press each button on your remote, one at a time. Hold one or two for a second. Skip Power. Back closes this screen.</string>
+    <string name="key_probe_service_on">Home button service: on. Every key is caught here, Home and app buttons included.</string>
+    <string name="key_probe_service_off">Home button service: off. Only keys that apps receive show up. Turn it on to see the rest.</string>
+    <string name="key_probe_empty">No keys yet.</string>
 </resources>
