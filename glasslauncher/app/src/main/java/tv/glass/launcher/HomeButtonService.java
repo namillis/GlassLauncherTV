@@ -184,6 +184,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
     protected boolean onKeyEvent(KeyEvent event) {
         try {
             if (event == null) return false;
+            // Debug builds' key probe sees every key while it is open.
+            if (KeyProbe.active()) return KeyProbe.onServiceKey(event);
             int keyCode = event.getKeyCode();
             boolean isDown = event.getAction() == KeyEvent.ACTION_DOWN;
 
@@ -404,7 +406,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
 
     private void onVolumeChanged() {
         // Nothing to pause when filtering isn't needed, and no pause while
-        // the panel is open: it needs the arrow keys.
+        // the panel or the debug key probe is open: they need the keys.
+        if (KeyProbe.active()) return;
         if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false, holdPanelOn,
                 shortcutKeys.size() > 0)) return;
         if (panelShowing()) return;
@@ -420,7 +423,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
     private void updateKeyFiltering() {
         boolean want = HomeOverridePlan.wantsKeyFiltering(glassIsHome,
                 filteringPaused && !panelShowing(), holdPanelOn, shortcutKeys.size() > 0)
-                || panelShowing();
+                || panelShowing() || KeyProbe.active();
         if (want == filteringOn) return;
         try {
             AccessibilityServiceInfo info = getServiceInfo();

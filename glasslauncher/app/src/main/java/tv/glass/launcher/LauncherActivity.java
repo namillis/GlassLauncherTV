@@ -8923,6 +8923,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         hideSettingsPanel();
                         importSettings();
                     }));
+            // Debug builds only: the key probe.
+            SettingsSheet.Row probe = KeyProbe.settingsRow(this);
+            if (probe != null) rows.add(probe);
             // The version line, moved here from the Control Center (S1B).
             rows.add(SettingsSheet.Row.info("version",
                     getString(R.string.settings_info_version, appVersionLabel())));
