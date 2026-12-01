@@ -118,6 +118,29 @@ final class KeymapStore {
     }
 
     /**
+     * Parse the persisted keymap for Remote buttons: any button that
+     * {@link RemoteButtons#isRemappable} allows, with an app's package name
+     * or a known {@link RemoteButtons} action token as its value. Entries
+     * for protected buttons, unknown tokens and corrupt tokens are dropped.
+     *
+     * @return {@code true} if at least one entry was dropped.
+     */
+    static boolean parseKeyMap(String raw, KeymapVisitor visitor) {
+        final boolean[] rejected = {false};
+        boolean dropped = parseKeyMap(raw, ALL_KEYCODES, (kc, value) -> {
+            if (RemoteButtons.isRemappable(kc) && RemoteButtons.isValidValue(value)) {
+                visitor.put(kc, value);
+            } else {
+                rejected[0] = true;
+            }
+        });
+        return dropped || rejected[0];
+    }
+
+    /** Stands for "every keycode" in {@link #isCurated}. */
+    private static final int[] ALL_KEYCODES = new int[0];
+
+    /**
      * Serialize parallel {@code keycodes} / {@code packages} arrays into
      * the persisted {@code "kc=pkg,kc=pkg"} string.
      *
@@ -184,6 +207,7 @@ final class KeymapStore {
      *  inbound key events. */
     static boolean isCurated(int kc, int[] curatedKeycodes) {
         if (curatedKeycodes == null) return false;
+        if (curatedKeycodes == ALL_KEYCODES) return true;
         for (int k : curatedKeycodes) if (k == kc) return true;
         return false;
     }

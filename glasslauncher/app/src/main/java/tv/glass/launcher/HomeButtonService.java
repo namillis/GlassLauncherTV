@@ -51,11 +51,13 @@ import android.view.accessibility.AccessibilityEvent;
  *       hold repeats; the window-state reclaim still works during the pause.
  *       While the panel is open there is no pause, because the panel gets its
  *       arrow keys through filtering.</li>
- *   <li><b>Button shortcuts in any app.</b> With that setting on and at least
- *       one button assigned, filtering stays on and an assigned button opens
- *       its app from any app, except while Glass's home screen is in front,
- *       which handles its own shortcuts. Unassigned keys pass straight
- *       through.</li>
+ *   <li><b>Remote buttons.</b> With at least one button given an action,
+ *       filtering is on while Glass's home screen is in front, and everywhere
+ *       with "Works in any app" on. Over another app the service runs the
+ *       action; over Glass it hands the button to Glass, because the TV keeps
+ *       some buttons (TCL's app buttons) from the window. While "Add a
+ *       button" is open, the next remappable button goes to it. Other keys
+ *       pass straight through.</li>
  *   <li><b>No screen content.</b> {@code canRetrieveWindowContent=false} and
  *       {@code isAccessibilityTool=false} in the config XML; only the Home key,
  *       the panel's keys while it is open, the assigned shortcut buttons with
@@ -102,9 +104,15 @@ public final class HomeButtonService extends AccessibilityService implements Hol
     /** The bar's apps while the launcher isn't running (see BarAppSource),
      *  and the apps Button shortcuts open from other apps. */
     private BarAppSource barApps;
-    /** Button shortcuts that work in any app: keycode to package. Empty
-     *  unless that setting is on. Main thread. */
+    /** Remote buttons with an action: keycode to an app's package or a
+     *  {@link RemoteButtons} token. Main thread. */
     private SparseArray<String> shortcutKeys = new SparseArray<>();
+    /** Remote buttons' "Works in any app". Off: the service catches the
+     *  buttons only while Glass is in front. */
+    private volatile boolean shortcutsAnyApp = false;
+    /** "Add a button" is open in Glass: the next remappable button goes to
+     *  it (see {@link #setCapture}). */
+    private static volatile boolean capturing = false;
     /** A Home press is down and the service consumed its DOWN. */
     private boolean homeHeld = false;
     /** The long-press timer ran for the current Home press. */
@@ -199,6 +207,11 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             // The panel is open: it gets the remote's keys.
             HoldHomePanel p = panel;
             if (p != null && p.isShowing()) {
+                // The UP of the remote button that opened the panel.
+                if (!isDown && keyCode == swallowUpKey && keyCode != KeyEvent.KEYCODE_HOME) {
+                    swallowUpKey = -1;
+                    return true;
+                }
                 if (keyCode == KeyEvent.KEYCODE_HOME && !isDown && homeHeld) {
                     // The UP of the press that opened the panel.
                     endHomePress();
@@ -218,18 +231,27 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 return true;
             }
 
-            // Anything else that is not Home passes, unless it is a Button
-            // shortcut set to work in any app.
+            // Anything else that is not Home passes, unless it is a remote
+            // button with an action (or "Add a button" is waiting for one).
             if (keyCode != KeyEvent.KEYCODE_HOME) {
+                boolean capture = capturing;
                 SparseArray<String> keys = shortcutKeys;
-                if (!isDown || keys.size() == 0) return false;
-                // A held shortcut button: its repeats go with the consumed DOWN.
+                if (!isDown || (!capture && keys.size() == 0)) return false;
+                // A held button: its repeats go with the consumed DOWN.
                 if (event.getRepeatCount() > 0) return keyCode == swallowUpKey;
-                String pkg = keys.get(keyCode);
-                if (!HomeOverridePlan.takesShortcut(pkg != null, LauncherActivity.inFront)) {
+                if (!RemoteButtons.isRemappable(keyCode)) return false;
+                boolean inFront = LauncherActivity.inFront;
+                String value = keys.get(keyCode);
+                if (capture && inFront) {
+                    // Glass shows "Add a button"; it takes this button.
+                } else if (!HomeOverridePlan.takesShortcut(value != null, shortcutsAnyApp, inFront)) {
+                    return false;
+                } else if (!inFront && !runRemoteButton(value)) {
                     return false;
                 }
-                if (!openShortcut(pkg)) return false;
+                // Over Glass, Glass runs it: the TV keeps some buttons (such
+                // as TCL's app buttons) from the window.
+                if (inFront) handler.post(() -> LauncherActivity.runRemoteButtonInFront(keyCode));
                 swallowUpKey = keyCode;
                 return true;
             }
@@ -383,13 +405,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
      *  stock launcher's own long-press panel cannot be reproduced directly. */
     private void doLongPressHome() {
         lastLongPressTime = SystemClock.uptimeMillis();
-        HoldHomePanel p = panel;
-        if (holdPanelOn && p != null) {
-            // A volume pause would hand the panel's arrow keys to the app.
-            handler.removeCallbacks(resumeFiltering);
-            filteringPaused = false;
-            updateKeyFiltering();
-            p.show();
+        if (holdPanelOn && panel != null) {
+            showPanelNow();
             return;
         }
         try {
@@ -401,14 +418,90 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         }
     }
 
-    /** Open a Button shortcut's app. False when the app isn't known or
-     *  installed, so the key goes to the app in front instead. */
-    private boolean openShortcut(String pkg) {
-        BarAppSource b = barApps;
-        AppInfo app = b != null ? b.appFor(pkg) : null;
-        if (app == null) return false;
-        b.panelLaunch(app);
+    /** Run a remote button's action over another app. False when its app
+     *  isn't known or installed, so the key goes to the app in front instead. */
+    private boolean runRemoteButton(String value) {
+        if (value == null) return false;
+        if (!RemoteButtons.isAction(value)) {
+            BarAppSource b = barApps;
+            AppInfo app = b != null ? b.appFor(value) : null;
+            if (app == null) return false;
+            b.panelLaunch(app);
+            return true;
+        }
+        switch (value) {
+            case RemoteButtons.HOME:
+                bringGlassForward(null);
+                break;
+            case RemoteButtons.ALL_APPS:
+                bringGlassForward(HoldHomePanel.OPEN_ALL_APPS);
+                break;
+            case RemoteButtons.CONTROL_CENTER:
+                showPanelNow();
+                break;
+            case RemoteButtons.INPUTS:
+                bringGlassForward(HoldHomePanel.OPEN_INPUTS);
+                break;
+            case RemoteButtons.SLEEP:
+                sleep();
+                break;
+            case RemoteButtons.NONE:
+            default:
+                break;
+        }
         return true;
+    }
+
+    /** The hold-Home panel (Control Center), now. */
+    private void showPanelNow() {
+        lastLongPressTime = SystemClock.uptimeMillis();
+        HoldHomePanel p = panel;
+        if (p == null) return;
+        // A volume pause would hand the panel's arrow keys to the app.
+        handler.removeCallbacks(resumeFiltering);
+        filteringPaused = false;
+        updateKeyFiltering();
+        p.show();
+    }
+
+    /** Glass came to the front or left it: remote buttons are caught over
+     *  Glass, so key filtering may need to change. */
+    static void onGlassFrontChanged() {
+        HomeButtonService service = running;
+        if (service != null) service.handler.post(service::updateKeyFiltering);
+    }
+
+    /** "Add a button" opened or closed in Glass. While it is open the
+     *  service hands it the first remappable button, including ones the TV
+     *  keeps from Glass's window. */
+    static void setCapture(boolean on) {
+        capturing = on;
+        HomeButtonService service = running;
+        if (service != null) service.handler.post(service::updateKeyFiltering);
+    }
+
+    /** The hold-Home panel for a remote button pressed over Glass. False
+     *  when the service isn't running. */
+    static boolean showControlCenterIfRunning() {
+        HomeButtonService service = running;
+        if (service == null) return false;
+        service.handler.post(service::showPanelNow);
+        return true;
+    }
+
+    /** Sleep for a remote button pressed over Glass. False when the service
+     *  isn't running or Android is older than 9. */
+    static boolean sleepIfRunning() {
+        HomeButtonService service = running;
+        if (service == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        service.handler.post(service::sleep);
+        return true;
+    }
+
+    /** Remote buttons need every key: "Add a button" is open, or a button has
+     *  an action and either "Works in any app" is on or Glass is in front. */
+    private boolean remoteButtonsNeedKeys() {
+        return capturing || (shortcutKeys.size() > 0 && (shortcutsAnyApp || LauncherActivity.inFront));
     }
 
     private void onVolumeChanged() {
@@ -416,7 +509,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         // the panel or the debug key probe is open: they need the keys.
         if (KeyProbe.active()) return;
         if (!HomeOverridePlan.wantsKeyFiltering(glassIsHome, false, holdPanelOn,
-                shortcutKeys.size() > 0)) return;
+                remoteButtonsNeedKeys())) return;
         if (panelShowing()) return;
         filteringPaused = true;
         updateKeyFiltering();
@@ -429,8 +522,8 @@ public final class HomeButtonService extends AccessibilityService implements Hol
      *  what keeps volume holds repeating. */
     private void updateKeyFiltering() {
         boolean want = HomeOverridePlan.wantsKeyFiltering(glassIsHome,
-                filteringPaused && !panelShowing(), holdPanelOn, shortcutKeys.size() > 0)
-                || panelShowing() || KeyProbe.active();
+                filteringPaused && !panelShowing() && !capturing, holdPanelOn, remoteButtonsNeedKeys())
+                || panelShowing() || capturing || KeyProbe.active();
         if (want == filteringOn) return;
         try {
             AccessibilityServiceInfo info = getServiceInfo();
@@ -463,11 +556,9 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             holdPanelOn = prefs.getBoolean(HoldHomePanel.KEY_HOLD_HOME,
                     HoldHomePanel.DEFAULT_HOLD_HOME);
             SparseArray<String> keys = new SparseArray<>();
-            if (prefs.getBoolean(LauncherActivity.KEY_SHORTCUTS_ANY_APP, false)) {
-                KeymapStore.parseKeyMap(prefs.getString(LauncherActivity.KEY_KEYMAP, null),
-                        LauncherActivity.SHORTCUT_KEYCODES, keys::put);
-            }
+            KeymapStore.parseKeyMap(prefs.getString(LauncherActivity.KEY_KEYMAP, null), keys::put);
             shortcutKeys = keys;
+            shortcutsAnyApp = prefs.getBoolean(LauncherActivity.KEY_SHORTCUTS_ANY_APP, false);
         } catch (Throwable t) {
             // Keep the last known values.
         }

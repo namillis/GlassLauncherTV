@@ -216,12 +216,13 @@ final class HomeOverridePlan {
     }
 
     /**
-     * Whether the service opens a Button shortcut's app for this key, which
-     * is bound to an app ({@code bound}) in the any-app setting. Never while
-     * Glass's home screen is in front: it handles its own shortcuts there,
-     * and its settings pages swallow them while they are being changed.
+     * Whether the service takes this press of a remote button that has an
+     * action ({@code bound}). Over other apps only with "Works in any app"
+     * on. Over Glass always: the service hands the button to Glass, which
+     * runs it (or ignores it while its settings are open), because the TV
+     * keeps some buttons, such as TCL's app buttons, from Glass's window.
      */
-    static boolean takesShortcut(boolean bound, boolean glassInFront) {
-        return bound && !glassInFront;
+    static boolean takesShortcut(boolean bound, boolean anyApp, boolean glassInFront) {
+        return bound && (anyApp || glassInFront);
     }
 }
