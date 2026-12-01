@@ -161,6 +161,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   button page shows a TCL Auto Launch row with the steps when it isn't
   allowed. A service that Android stopped now shows as Stopped, with a
   Restart Home button row, instead of On.
+- **No empty space in the clock bubble in idle mode.** Idle mode hides the
+  settings gear, which left an empty end on the bubble next to the time.
+  The bubble now closes around the time (and the network-lost badge) as
+  the gear fades, and opens again when you press a button. With the big
+  clock, the bubble held only the gear, so it now fades out instead of
+  staying as an empty circle.
 
 ## [1.0.9] — 2026-11-20
 

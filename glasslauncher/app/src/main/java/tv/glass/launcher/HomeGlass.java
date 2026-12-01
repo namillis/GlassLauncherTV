@@ -19,6 +19,20 @@ final class HomeGlass {
     /** Network-lost badge: a 32 px glyph, 46 px step before the time. */
     static final int BADGE_DP = 16;
     static final int BADGE_STEP_DP = 23;
+
+    /** Idle mode hides the gear, so the bubble's glass closes around what
+     *  stays in it (the time, the network-lost badge), leaving
+     *  {@code endPad} after it: 22 px, the same as before the time. The
+     *  start edge stays put, so the time doesn't move. {@code contentEnd}
+     *  is how far that content reaches from the start edge, 0 when nothing
+     *  stays; the glass then keeps its width and fades instead. {@code t}
+     *  runs from 0 (awake) to 1 (idle). Never wider than awake. */
+    static int idleGlassWidth(int awakeWidth, int contentEnd, int endPad, float t) {
+        if (contentEnd <= 0) return awakeWidth;
+        float k = Math.max(0f, Math.min(1f, t));
+        int idle = Math.min(awakeWidth, contentEnd + endPad);
+        return Math.round(awakeWidth + (idle - awakeWidth) * k);
+    }
     /** Amber on the glyph only; the time stays white. */
     static final int BADGE_COLOR = 0xFFFFBE50;
 
