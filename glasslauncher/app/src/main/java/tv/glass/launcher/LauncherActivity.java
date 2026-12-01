@@ -12019,9 +12019,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  shelf, the drawer and their plates all read it. */
     private PerRowLayout rowLayout;
 
-    /** Glass capsule sized to wrap the toolbar button cluster, with room on
-     *  its left for the time in {@link #CLOCK_STATUS} mode. Not focusable;
-     *  the buttons above it keep their own focus handling. */
     /** The clock bubble (H1B). Its width comes from the time and the gear
      *  spacer only. In idle mode ({@link #setIdle}) the gear is hidden, so
      *  the glass closes around what stays (the time, the network-lost
@@ -12108,6 +12105,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
+    /** Glass capsule sized to wrap the toolbar button cluster, with room on
+     *  its left for the time in {@link #CLOCK_STATUS} mode. Not focusable;
+     *  the buttons above it keep their own focus handling. */
     private StatusBubble buildStatusCapsule() {
         // H1B: tvOS's 178 x 60 bubble holding the time and the one gear
         // button (the gear itself is a separate focusable view on top).
@@ -12118,6 +12118,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         netState = computeNetState();
 
         StatusBubble capsule = new StatusBubble(this, height / 2f);
+        if (idleHideActive) capsule.setIdle(1f);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(WRAP, height);
         lp.gravity = Gravity.TOP | Gravity.END;
         lp.topMargin = dp(HomeGlass.BUBBLE_TOP_DP);
