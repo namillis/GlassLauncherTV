@@ -489,6 +489,25 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Reads usage off the UI thread. One thread and one queue slot: a
      *  refresh asked for while one is waiting would read the same data. */
     private ThreadPoolExecutor usageExecutor;
+    /** The usage the single home row is ordered by, or null for the custom
+     *  order. It changes only where the order can't move under the user:
+     *  before the first key press after Glass comes to the front, when the
+     *  sort setting changes, and while Glass is in the background (see
+     *  {@link #reorderRow}). Every other rebuild of the row reuses it, so a
+     *  background read never reshuffles the row mid-navigation. */
+    private Map<String, AppUsage.Stat> rowUsage;
+    /** {@link #rowUsage} kept across {@link #recreate()}, so a layout change
+     *  doesn't show the custom order until the next read. */
+    private static Map<String, AppUsage.Stat> lastRowUsage;
+    /** A key went down since Glass last came to the front. */
+    private boolean keyPressedSinceFront;
+    /** The sort changed; the next usage read may reorder the row even after
+     *  key presses. */
+    private boolean rowSortChanged;
+    /** The app Glass opened last while in front, so {@link #onStop} can move
+     *  it to the front of a Recent row before Glass is seen again. Null for
+     *  TV inputs and pinned shortcuts, which have no usage data. */
+    private String rowLaunchedPkg;
     /** Dark tile behind custom icons that have transparency. Off draws the
      *  logo alone, with no focus shadow box (see {@link #freeFormTiles}). */
     private boolean customIconBackground = LayoutOptions.DEFAULT_CUSTOM_ICON_BACKGROUND;
@@ -1347,6 +1366,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  centres a short list and scrolls a long one — unchanged behaviour). */
     private void pushHomeRow(RecyclingShelfView s, List<AppInfo> visible, int hc) {
         if (s == null) return;
+        // The single row holds every app, so a usage sort orders all of it,
+        // by the usage it last took (rowUsage), never a newer read.
+        s.usageSorted = rowUsageSorted();
+        if (s.usageSorted) {
+            s.setApps(AppUsage.singleRowOrder(visible, a -> a.packageName, rowUsage, allAppsSort));
+            return;
+        }
         if (hc >= visible.size()) s.setApps(visible);
         else                      s.setApps(visible.subList(0, hc));
     }
@@ -2128,7 +2154,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         restartSlideshowTimer();
         slideshowRestartAdvanceOnce();
         scheduleIdleHide();
-        // Coming back from another app is when usage changed.
+        // Coming back from another app is when usage changed. The single row
+        // may take the new read until the first key press.
+        keyPressedSinceFront = false;
+        rowLaunchedPkg = null;
         refreshUsage();
         // A shortcut pinned while we were paused: reload even if its
         // shortcut-changed callback never arrived.
@@ -2347,6 +2376,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             focusRestoreListener = null;
         }
         openDrawer(Math.max(0, s.focusedIndex), null);
+    }
+
+    /** Glass is out of sight. A single row sorted by Recent moves the app
+     *  Glass just opened to the front now, so the row is already in its new
+     *  order when Home brings Glass back. */
+    @Override
+    protected void onStop() {
+        super.onStop();
+        String pkg = rowLaunchedPkg;
+        rowLaunchedPkg = null;
+        if (pkg != null && rowUsageSorted()
+                && AppUsage.sanitizeSort(allAppsSort) == AppUsage.SORT_RECENT) {
+            reorderRow(AppUsage.withUse(rowUsage, pkg, System.currentTimeMillis()), pkg);
+        }
     }
 
     @Override
@@ -4553,6 +4596,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // the sliding icon.
         boolean menuDismissedForMove = false;
         boolean moveActive = false;   // stage 2: LEFT/RIGHT perform the move
+        /** The single row shows a usage order. Move is off then, since a
+         *  swap would save the order on screen as the custom order. */
+        boolean usageSorted;
 
         // True while a programmatic D-pad-held navigation is being processed.
         // Triggers two short-circuits in CellView.onFocusChange:
@@ -4702,8 +4748,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             return dragIndex >= 0 && dragIndex < displayed.size()
                     && displayed.get(dragIndex).shortcutId != null;
         }
-        /** The home row always moves: the grid's usage order leaves it as is. */
-        @Override public boolean menuAllowsMove() { return true; }
+        /** The home row moves unless it is a single row in a usage order; the
+         *  grid's usage order leaves the favorites row as is. */
+        @Override public boolean menuAllowsMove() { return !usageSorted; }
         @Override public boolean menuAppHasCustomIcon() {
             AppInfo app = (dragIndex >= 0 && dragIndex < displayed.size())
                     ? displayed.get(dragIndex) : null;
@@ -4755,7 +4802,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherActivity.this.showRenameDialog(app, false, idx);
         }
         @Override public void onMenuMove() {
-            if (!reorderMode) return;
+            if (!reorderMode || usageSorted) return;
             menuSelection = MENU_MOVE;
             LauncherActivity.this.updateMenuHighlight();
             enterActiveMove();   // "Move" confirm → start moving (LEFT/RIGHT)
@@ -4774,7 +4821,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             // does not pay for this overlay's view-tree construction; users
             // who never long-press a shelf cell never trigger it.
             LauncherActivity.this.ensureMenuOverlay();
-            CellView cv = attached.get(idx); if (cv != null) LauncherActivity.this.showContextMenu(cv);
+            CellView cv = attached.get(idx);
+            if (cv != null) {
+                LauncherActivity.this.showContextMenu(cv);
+                if (usageSorted) {
+                    // Move is hidden; start on the row above it instead.
+                    menuSelection = menuNavSel(MENU_MOVE, -1);
+                    LauncherActivity.this.updateMenuHighlight();
+                }
+            }
             // The attached cells are already laid out and alpha changes are
             // batched until the next traversal. post() therefore runs after
             // the synchronized dim state and stable cell coordinates commit.
@@ -4805,6 +4860,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
          *  doesn't sit over the sliding icon; LEFT/RIGHT now reorder the app.
          *  OK or BACK commits. */
         private void enterActiveMove() {
+            if (usageSorted) return;
             moveActive = true;
             menuDismissedForMove = true;
             hideContextMenu();
@@ -7954,6 +8010,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 break;
             case OK:
             default:
+                // Android has no usage for TV inputs or pinned shortcuts.
+                if (inFront && app.tvInputId == null && app.shortcutId == null) {
+                    rowLaunchedPkg = app.packageName;
+                }
                 break;
         }
     }
@@ -8204,6 +8264,61 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return !singleRow && AppUsage.sortNeedsUsage(allAppsSort) && u != null;
     }
 
+    /** Whether the single row shows a usage order now. Move is off then,
+     *  for the same reason as in the grid. */
+    private boolean rowUsageSorted() {
+        return singleRow && AppUsage.sortNeedsUsage(allAppsSort) && rowUsage != null;
+    }
+
+    /** Order the single row by {@code u}, keeping focus on the same app:
+     *  {@code focusKey}, or the focused one when null. Callers pick moments
+     *  when the order can't move under the user (see {@link #rowUsage}). */
+    private void reorderRow(Map<String, AppUsage.Stat> u, String focusKey) {
+        RecyclingShelfView s = shelf;
+        if (!singleRow || (s != null && s.reorderMode)) return;
+        rowUsage = u;
+        lastRowUsage = u;
+        if (s == null) return;
+        List<AppInfo> visible = buildVisibleList();
+        if (visible.isEmpty()) return;
+        List<AppInfo> order = AppUsage.singleRowOrder(visible, a -> a.packageName, u, allAppsSort);
+        s.usageSorted = rowUsageSorted();
+        if (sameApps(order, s.displayed)) return;
+        String keep = focusKey;
+        if (keep == null && s.focusedIndex >= 0 && s.focusedIndex < s.displayed.size()) {
+            keep = s.displayed.get(s.focusedIndex).packageName;
+        }
+        int idx = keep == null ? -1 : indexOfApp(order, keep);
+        if (idx >= 0) s.focusedIndex = idx;
+        s.snapNextFocus = true;
+        pushHomeRow(s, visible, visible.size());
+        // Out of sight, onResume restores focus from the saved index.
+        if (!inFront) prefs.edit().putInt(KEY_SCROLL_IDX, s.focusedIndex).apply();
+    }
+
+    /** A usage read landed. The single row takes it before the first key
+     *  press after Glass comes to the front, after a sort change, or while
+     *  Glass is out of sight; otherwise it waits for the next return. */
+    private void onUsageRead(Map<String, AppUsage.Stat> fresh) {
+        if (!singleRow) return;
+        if (!rowSortChanged && inFront && keyPressedSinceFront) return;
+        rowSortChanged = false;
+        reorderRow(AppUsage.sortNeedsUsage(allAppsSort) ? fresh : null, null);
+    }
+
+    private static boolean sameApps(List<AppInfo> a, List<AppInfo> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0, n = a.size(); i < n; i++) if (a.get(i) != b.get(i)) return false;
+        return true;
+    }
+
+    private static int indexOfApp(List<AppInfo> apps, String identity) {
+        for (int i = 0, n = apps.size(); i < n; i++) {
+            if (apps.get(i).packageName.equals(identity)) return i;
+        }
+        return -1;
+    }
+
     /** Whether anything on screen or in the hold-Home bar uses usage data. */
     private boolean usageWanted() {
         return AppUsage.sortNeedsUsage(allAppsSort)
@@ -8227,7 +8342,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         try {
             ex.execute(() -> {
                 Map<String, AppUsage.Stat> fresh = UsageAccess.read(appCtx, System.currentTimeMillis());
-                uiHandler.post(() -> { if (!destroyed) usage = fresh; });
+                uiHandler.post(() -> {
+                    if (destroyed) return;
+                    usage = fresh;
+                    onUsageRead(fresh);
+                });
             });
         } catch (RuntimeException ignored) {
             // Shut down: the activity is going away.
@@ -8305,7 +8424,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             return true;  // swallow UP edge too so nothing bleeds through
         }
         // Any key press resets the idle timer (user is active).
-        if (event.getAction() == KeyEvent.ACTION_DOWN) scheduleIdleHide();
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            scheduleIdleHide();
+            keyPressedSinceFront = true;
+        }
         SettingsSheet sheet = settingsSheet;
         if (sheet != null && sheet.isShowing()) {
             if (sheet.handleKeyEvent(event)) return true;
@@ -9496,15 +9618,19 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         int value = sort == AppUsage.SORT_RECENT ? R.string.settings_value_recent
                 : sort == AppUsage.SORT_MOST_USED ? R.string.settings_value_most_used
                 : R.string.settings_value_custom;
+        // A single row has no separate favorites, so its text drops "after favorites".
         int desc = needsAccess ? R.string.settings_desc_all_apps_sort_needs_access
-                : sort == AppUsage.SORT_RECENT ? R.string.settings_desc_all_apps_sort_recent
-                : sort == AppUsage.SORT_MOST_USED ? R.string.settings_desc_all_apps_sort_most_used
+                : sort == AppUsage.SORT_RECENT ? (singleRow
+                        ? R.string.settings_desc_all_apps_sort_recent_row
+                        : R.string.settings_desc_all_apps_sort_recent)
+                : sort == AppUsage.SORT_MOST_USED ? (singleRow
+                        ? R.string.settings_desc_all_apps_sort_most_used_row
+                        : R.string.settings_desc_all_apps_sort_most_used)
                 : R.string.settings_desc_all_apps_sort_custom;
         SettingsSheet.Row row = new SettingsSheet.Row("all_apps_sort",
                 getString(R.string.settings_row_all_apps_sort))
                 .description(getString(desc))
                 .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
-                .dimmed(singleRow)
                 .onStep(this::stepAllAppsSort);
         return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
     }
@@ -9513,6 +9639,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         allAppsSort = AppUsage.stepSort(allAppsSort, direction);
         prefs.edit().putInt(AppUsage.KEY_ALL_APPS_SORT, allAppsSort).apply();
         refreshUsage();
+        if (singleRow) {
+            // The row behind the sheet follows the setting now, with the last
+            // numbers, and again when the fresh read lands.
+            boolean sorted = AppUsage.sortNeedsUsage(allAppsSort);
+            rowSortChanged = sorted;
+            reorderRow(sorted ? usage : null, null);
+        }
         refreshSettingsRows();
     }
 
@@ -10216,10 +10349,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     private void restoreCustomizationFocus(boolean fromDrawer, String identity, int fallback) {
-        int target = visibleIndexOf(identity, fallback);
         AppDrawer currentDrawer = drawer;
         if (fromDrawer && currentDrawer != null
                 && currentDrawer.getVisibility() == View.VISIBLE) {
+            // Look the app up where it is shown: a usage sort reorders the
+            // grid, so its place in the custom order is a different card.
+            int target = shownIndexOf(currentDrawer.displayed, identity, fallback);
             currentDrawer.post(() -> {
                 if (currentDrawer.getVisibility() == View.VISIBLE) {
                     currentDrawer.requestFocusOnIndex(target, true);
@@ -10229,17 +10364,16 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
         RecyclingShelfView currentShelf = shelf;
         if (currentShelf != null && currentShelf.getVisibility() == View.VISIBLE) {
-            int homeTarget = Math.min(target, currentShelf.lastIndex());
+            int homeTarget = Math.min(shownIndexOf(currentShelf.displayed, identity, fallback),
+                    currentShelf.lastIndex());
             currentShelf.post(() -> currentShelf.requestFocusOnIndex(homeTarget, true));
         }
     }
 
-    private int visibleIndexOf(String identity, int fallback) {
-        List<AppInfo> visible = buildVisibleList();
-        for (int i = 0, n = visible.size(); i < n; i++) {
-            if (visible.get(i).packageName.equals(identity)) return i;
-        }
-        return Math.max(0, Math.min(fallback, Math.max(0, visible.size() - 1)));
+    private static int shownIndexOf(List<AppInfo> shown, String identity, int fallback) {
+        int i = indexOfApp(shown, identity);
+        if (i >= 0) return i;
+        return Math.max(0, Math.min(fallback, Math.max(0, shown.size() - 1)));
     }
 
     private boolean isArtworkTargetPresent(String identity) {
@@ -10538,7 +10672,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
         // Converge the on-disk order cache with the restored order.
         saveOrder();
-        refreshUsage();   // a restored usage sort needs data for the next grid open
+        // A restored usage sort needs data for the next grid open, and the
+        // single row takes the read when it lands.
+        if (singleRow && AppUsage.sortNeedsUsage(allAppsSort)) rowSortChanged = true;
+        refreshUsage();
 
         if (applyClock) {
             clockMode = cm;
@@ -11495,6 +11632,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 KEY_HOME_OPENS_ALL_APPS, LayoutOptions.DEFAULT_HOME_OPENS_ALL_APPS);
         allAppsSort = AppUsage.sanitizeSort(
                 prefs.getInt(AppUsage.KEY_ALL_APPS_SORT, AppUsage.SORT_CUSTOM));
+        rowUsage = singleRow && AppUsage.sortNeedsUsage(allAppsSort) ? lastRowUsage : null;
         layoutApplyPending = false;
     }
 

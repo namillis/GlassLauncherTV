@@ -43,6 +43,12 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   is off while a usage sort is on. Both read Android's Usage access, which
   the ADB setup now turns on; otherwise OK on either setting opens the
   system screen. The numbers stay in memory on the TV.
+- **Sort all apps in single-row mode.** The setting is no longer grayed out
+  with a single row: Recent and Most used sort the whole row, which has no
+  separate favorites. The row only reorders when you come back to Glass,
+  before your first key press, or when you change the setting, and focus
+  stays on the same app. Move is off while the row is sorted, as in the grid.
+  Renaming an app in a sorted grid or row now puts focus back on that app.
 - **Inter font.** The whole launcher uses Inter (Light, Regular, Medium and
   SemiBold), the closest free match to tvOS's type. It is bundled under the
   SIL Open Font License 1.1 (`Inter-LICENSE.txt`).
