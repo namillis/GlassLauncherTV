@@ -154,6 +154,13 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         if (service != null) service.handler.post(service.refreshAll);
     }
 
+    /** True while the system has the service connected. It runs in the home
+     *  screen's process, so the settings page can tell a service that is
+     *  switched on but not running (see {@link HomeOverridePlan.Status#STOPPED}). */
+    static boolean isConnected() {
+        return running != null;
+    }
+
     /** {@link #refreshHome}, plus the saved app list, which a new shortcut
      *  may need. */
     private final Runnable refreshAll = new Runnable() {

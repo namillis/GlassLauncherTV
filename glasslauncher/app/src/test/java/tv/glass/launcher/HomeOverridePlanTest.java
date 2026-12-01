@@ -223,4 +223,33 @@ public class HomeOverridePlanTest {
         assertFalse(HomeOverridePlan.takesShortcut(true, true));
         assertFalse(HomeOverridePlan.takesShortcut(false, false));
     }
+
+    // --- switched on but not running -----------------------------------------
+
+    @Test public void status_stoppedWhenOnButNotRunning() {
+        assertEquals(HomeOverridePlan.Status.STOPPED,
+                HomeOverridePlan.status(true, false, false, true, false));
+        // Needed with Glass as Home (hold-Home on), still not running.
+        assertEquals(HomeOverridePlan.Status.STOPPED,
+                HomeOverridePlan.status(true, false, true, true, false));
+        assertEquals(HomeOverridePlan.Status.ON,
+                HomeOverridePlan.status(true, true, false, true, false));
+    }
+
+    @Test public void status_notRunningDoesNotChangeOffOrNotNeeded() {
+        assertEquals(HomeOverridePlan.Status.OFF,
+                HomeOverridePlan.status(false, false, false, true, false));
+        assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
+                HomeOverridePlan.status(true, false, true, false, false));
+    }
+
+    // --- TCL Auto Launch -------------------------------------------------------
+
+    @Test public void tclAutoLaunch_rowOnlyWhenServiceOnAndNotAllowed() {
+        assertTrue(TclAutoLaunch.needsAttention(true, 1));    // MODE_IGNORED
+        assertTrue(TclAutoLaunch.needsAttention(true, 3));    // MODE_DEFAULT
+        assertFalse(TclAutoLaunch.needsAttention(true, 0));   // MODE_ALLOWED
+        assertFalse(TclAutoLaunch.needsAttention(true, TclAutoLaunch.ABSENT));
+        assertFalse(TclAutoLaunch.needsAttention(false, 1));
+    }
 }

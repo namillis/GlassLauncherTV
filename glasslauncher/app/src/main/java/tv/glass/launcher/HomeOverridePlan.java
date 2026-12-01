@@ -55,7 +55,12 @@ final class HomeOverridePlan {
         ON,
         /** Glass is already the default Home (e.g. after the ADB setup), so the
          *  Home key already opens Glass and the service is unnecessary. */
-        ALREADY_HOME
+        ALREADY_HOME,
+        /** Switched on in Accessibility settings, but the system isn't running
+         *  it. Seen on TCL TVs after an update: Android marks the service as
+         *  crashed and doesn't retry until it is turned off and on (see
+         *  {@link TclAutoLaunch}). */
+        STOPPED
     }
 
     private HomeOverridePlan() { }
@@ -199,6 +204,15 @@ final class HomeOverridePlan {
         boolean needed = holdPanelOn || shortcutsAnyApp;
         if (glassIsHome && !(serviceEnabled && needed)) return Status.ALREADY_HOME;
         return serviceEnabled ? Status.ON : Status.OFF;
+    }
+
+    /** As above, where {@code serviceRunning} says whether the system has the
+     *  service connected. A service that would be On but isn't running is
+     *  Stopped; when it isn't needed anyway, the status stays Not needed. */
+    static Status status(boolean serviceEnabled, boolean serviceRunning, boolean glassIsHome,
+                         boolean holdPanelOn, boolean shortcutsAnyApp) {
+        Status s = status(serviceEnabled, glassIsHome, holdPanelOn, shortcutsAnyApp);
+        return s == Status.ON && !serviceRunning ? Status.STOPPED : s;
     }
 
     /**

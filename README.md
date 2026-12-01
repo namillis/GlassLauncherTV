@@ -140,6 +140,14 @@ Trade-offs compared with the ADB setup:
   shortcuts do not apply, and Google TV may flash briefly on boot or wake.
 - Some TVs turn accessibility services off after a reboot; re-enable it on the
   same screen if that happens.
+- If Android stops the service while it is still switched on, the Home button
+  page shows **Status: Stopped** and a **Restart Home button** row that opens
+  the accessibility screen, where you turn it off and on again.
+- On TCL TVs, TCL Guard's **Auto Launch Permission** has to allow Glass, or
+  the service stops after every Glass update and whenever the TV closes Glass
+  to free memory. The Home button page then shows a **TCL Auto Launch** row
+  that explains the steps and opens TCL's page: set **Auto manager** to
+  **Closed**, then allow Glass Launcher. The ADB setup allows it for you.
 
 Sideloaded builds on Android 13+ may show the accessibility toggle greyed out
 until you allow restricted settings for Glass Launcher (**Apps → Glass Launcher
