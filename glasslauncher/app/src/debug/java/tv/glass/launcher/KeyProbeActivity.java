@@ -115,6 +115,7 @@ public final class KeyProbeActivity extends Activity implements KeyProbe.Listene
         status.setText(service ? R.string.key_probe_service_on : R.string.key_probe_service_off);
         String start = "# probe opened " + now() + ", Home button service "
                 + (service ? "on" : "off");
+        trimLog();
         append(start);
         KeyProbe.setListener(this);
         IntentFilter filter = new IntentFilter("android.media.VOLUME_CHANGED_ACTION");
@@ -212,6 +213,21 @@ public final class KeyProbeActivity extends Activity implements KeyProbe.Listene
         for (String l : lines) sb.append(l).append('\n');
         if (lines.isEmpty()) sb.append(getString(R.string.key_probe_empty));
         list.setText(sb);
+    }
+
+    /** Start the log over once it passes this size (about 2,000 presses). */
+    private static final long LOG_MAX_BYTES = 256 * 1024;
+
+    /** Called before the "probe opened" line, so a capped log starts there. */
+    private void trimLog() {
+        final File f = new File(getFilesDir(), LOG_FILE);
+        try {
+            writer.execute(() -> {
+                if (f.length() > LOG_MAX_BYTES && !f.delete()) Log.w(TAG, "trim");
+            });
+        } catch (RuntimeException ignored) {
+            // Shut down: the probe is closing.
+        }
     }
 
     private void append(String line) {
