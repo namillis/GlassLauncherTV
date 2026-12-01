@@ -218,10 +218,15 @@ public class HomeOverridePlanTest {
                 HomeOverridePlan.status(true, true, false, false));
     }
 
-    @Test public void takesShortcut_onlyBoundKeysAndNeverOverGlass() {
-        assertTrue(HomeOverridePlan.takesShortcut(true, false));
-        assertFalse(HomeOverridePlan.takesShortcut(true, true));
-        assertFalse(HomeOverridePlan.takesShortcut(false, false));
+    @Test public void takesShortcut_boundKeysOverGlassAlwaysAndOverAppsOnlyInAnyApp() {
+        // bound, any app, Glass in front
+        assertTrue(HomeOverridePlan.takesShortcut(true, true, false));
+        assertFalse(HomeOverridePlan.takesShortcut(true, false, false));
+        // Over Glass the service hands it to Glass: the TV may keep it from the window.
+        assertTrue(HomeOverridePlan.takesShortcut(true, false, true));
+        assertTrue(HomeOverridePlan.takesShortcut(true, true, true));
+        assertFalse(HomeOverridePlan.takesShortcut(false, true, false));
+        assertFalse(HomeOverridePlan.takesShortcut(false, false, true));
     }
 
     // --- switched on but not running -----------------------------------------

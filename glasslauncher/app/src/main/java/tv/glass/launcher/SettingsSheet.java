@@ -378,6 +378,13 @@ final class SettingsSheet {
         render(page.initialKey, 1);
     }
 
+    /** Back one page, landing on the row {@code key} in the page below
+     *  instead of the row it was left on (when the page has that row). */
+    void back(String key) {
+        if (stack.size() >= 2) stack.get(stack.size() - 2).selectedKey = key;
+        back();
+    }
+
     void back() {
         Entry top = top();
         if (top == null) { hide(); return; }

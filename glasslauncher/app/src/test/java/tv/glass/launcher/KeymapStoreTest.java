@@ -253,4 +253,45 @@ public class KeymapStoreTest {
     @Test public void isCurated_emptyArrayFalse() {
         assertFalse(KeymapStore.isCurated(183, new int[0]));
     }
+
+    // ─── parseKeyMap for Remote buttons ──────────────────────────────────
+
+    @Test public void remoteButtons_keepAnyRemappableButtonAndActions() {
+        Map<Integer, String> out = new HashMap<>();
+        // Red, TCL's Netflix and 123 buttons, TV input.
+        boolean dropped = KeymapStore.parseKeyMap(
+                "183=com.app.red,4062=com.nuvio,4056=@inputs,178=@none", out::put);
+        assertFalse(dropped);
+        assertEquals(4, out.size());
+        assertEquals("com.app.red", out.get(183));
+        assertEquals("com.nuvio", out.get(4062));
+        assertEquals("@inputs", out.get(4056));
+        assertEquals("@none", out.get(178));
+    }
+
+    @Test public void remoteButtons_oldButtonShortcutsStillLoad() {
+        Map<Integer, String> out = new HashMap<>();
+        boolean dropped = KeymapStore.parseKeyMap("183=a,184=b,185=c,186=d,82=e,175=f", out::put);
+        assertFalse(dropped);
+        assertEquals(6, out.size());
+    }
+
+    @Test public void remoteButtons_dropProtectedButtonsAndUnknownActions() {
+        Map<Integer, String> out = new HashMap<>();
+        // Back (4), volume up (24), Home (3), an unknown action, then a good one.
+        boolean dropped = KeymapStore.parseKeyMap(
+                "4=com.a,24=com.b,3=com.c,4062=@later,4065=@home", out::put);
+        assertTrue(dropped);
+        assertEquals(1, out.size());
+        assertEquals("@home", out.get(4065));
+    }
+
+    @Test public void remoteButtons_roundTripWithActions() {
+        String raw = KeymapStore.serializeKeyMap(new int[] {4062, 4020},
+                new String[] {"com.nuvio", "@none"});
+        Map<Integer, String> out = new HashMap<>();
+        assertFalse(KeymapStore.parseKeyMap(raw, out::put));
+        assertEquals("com.nuvio", out.get(4062));
+        assertEquals("@none", out.get(4020));
+    }
 }

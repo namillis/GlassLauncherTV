@@ -57,6 +57,8 @@ final class HoldHomePanel {
     static final String OPEN_INPUTS = "inputs";
     static final String OPEN_BLUETOOTH = "bluetooth";
     static final String OPEN_SETTINGS = "settings";
+    /** The app grid; asked for by a remote button (see RemoteButtons). */
+    static final String OPEN_ALL_APPS = "all_apps";
 
     // Colors from SettingsSheet / SettingsPageColors / TvGlass (main).
     private static final int SOLID = 0xF0262629;          // CC_SOLID

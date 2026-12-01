@@ -38,13 +38,43 @@
     <string name="rename_save">Save</string>
     <string name="rename_reset">Reset name</string>
 
-    <!-- Button shortcuts -->
-    <string name="keymap_not_assigned">Not assigned</string>
+    <!-- Remote buttons (Apps & shortcuts > Remote buttons): any remote
+         button can open an app or a Glass or TV screen. -->
+    <string name="remote_button_add">Add a button</string>
+    <string name="remote_button_add_desc">Press any button, then choose what it does</string>
+    <string name="remote_button_cant_change">Volume, mic and power buttons can\'t be changed</string>
+    <!-- A button Android has no name for, by its key code. -->
+    <string name="remote_button_number">Button %1$d</string>
+    <string name="remote_capture_prompt">Press a button on your remote</string>
+    <string name="remote_capture_cancel">Back cancels</string>
+    <string name="remote_capture_kept">The arrows, OK, Back, Home, volume, mic and power keep their jobs</string>
+    <string name="remote_capture_needs_service">Some buttons reach Glass only with the Home button on</string>
+    <string name="remote_action_not_changed">Not changed</string>
+    <string name="remote_action_none">Do nothing</string>
+    <string name="remote_action_home">Glass home</string>
+    <string name="remote_action_all_apps">All apps</string>
+    <string name="remote_action_control_center">Control Center</string>
+    <string name="remote_section_glass">Glass</string>
+    <string name="remote_section_tv">TV</string>
+    <string name="remote_section_apps">Apps</string>
+    <!-- %1$s is a button, e.g. "Netflix button". -->
+    <string name="remote_desc_not_changed">%1$s does what it normally does</string>
+    <string name="remote_desc_none">%1$s does nothing</string>
+    <!-- "Netflix button opens Nuvio". -->
+    <string name="remote_desc_opens">%1$s opens %2$s</string>
+    <string name="remote_desc_control_center">%1$s shows your apps and quick buttons, like holding Home</string>
+    <string name="remote_desc_sleep">%1$s puts the TV to sleep</string>
+    <string name="remote_desc_needs_service">Needs the Home button</string>
+    <!-- A button's row on Remote buttons. -->
+    <string name="remote_row_opens">Opens %1$s</string>
+    <string name="remote_row_none">Does nothing</string>
+    <string name="remote_row_sleep">Puts the TV to sleep</string>
+    <string name="toast_sleep_needs_service">Sleep needs the Home button</string>
 
     <!-- Settings sheet. Every row has a label and a one-line description;
          values show < > when Left/Right change them and › when OK opens a page. -->
     <string name="settings_row_manage_hidden">Hidden apps</string>
-    <string name="settings_row_button_shortcuts">Button shortcuts</string>
+    <string name="settings_row_remote_buttons">Remote buttons</string>
     <string name="settings_row_appearance_menu">Appearance</string>
     <string name="settings_row_apps_menu">Apps &amp; shortcuts</string>
     <string name="settings_row_device_menu">Default home &amp; backup</string>
@@ -56,7 +86,7 @@
     <string name="settings_title_launcher_setup">Default home</string>
     <string name="settings_title_folders">Slideshow folder</string>
     <string name="settings_title_hidden">Hidden apps</string>
-    <string name="settings_title_shortcuts">Button shortcuts</string>
+    <string name="settings_title_remote_buttons">Remote buttons</string>
     <plurals name="settings_summary_appearance">
         <item quantity="one">%1$d icon per row · %2$s</item>
         <item quantity="other">%1$d icons per row · %2$s</item>
@@ -73,10 +103,10 @@
     </plurals>
     <string name="settings_count_hidden_none">No hidden apps</string>
     <plurals name="settings_count_shortcuts">
-        <item quantity="one">%1$d button shortcut</item>
-        <item quantity="other">%1$d button shortcuts</item>
+        <item quantity="one">%1$d remote button</item>
+        <item quantity="other">%1$d remote buttons</item>
     </plurals>
-    <string name="settings_count_shortcuts_none">no button shortcuts</string>
+    <string name="settings_count_shortcuts_none">no remote buttons</string>
     <plurals name="settings_count_photos">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
@@ -130,10 +160,10 @@
     <string name="settings_desc_change_picture">On a timer, or at each restart</string>
     <string name="settings_desc_idle_hide">Show only the wallpaper and clock after a while</string>
     <string name="settings_desc_hidden_apps">Apps hidden from the home screen and grid</string>
-    <string name="settings_desc_button_shortcuts">Open an app with a colored or menu button</string>
+    <string name="settings_desc_remote_buttons">Give any remote button an app or a Glass action</string>
     <string name="settings_row_shortcuts_any_app">Works in any app</string>
-    <string name="settings_desc_shortcuts_any_app_on">Assigned buttons open their app from any app. Other buttons still reach the app</string>
-    <string name="settings_desc_shortcuts_any_app_off">Assigned buttons open their app only on Glass</string>
+    <string name="settings_desc_shortcuts_any_app_on">Your buttons do their new jobs over other apps too. Other buttons still reach the app</string>
+    <string name="settings_desc_shortcuts_any_app_off">Your buttons do their new jobs only on Glass</string>
     <string name="settings_desc_shortcuts_any_app_needs_service">Needs the Home button. OK opens its page</string>
     <string name="settings_desc_default_home">Replace Google TV Home with Glass Launcher</string>
     <string name="settings_desc_backup">Save settings and custom icons to a .zip file</string>
@@ -221,13 +251,13 @@
     <string name="home_button_status_not_needed">Not needed</string>
     <string name="home_button_status_stopped">Stopped</string>
     <string name="home_button_consent_title">Turn on the Home button</string>
-    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, and, if you set Button shortcuts to work in any app, the buttons you assigned. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
+    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, the remote buttons you gave new jobs (in any app only if you set them to work there), and the button you press on Glass\'s \"Add a button\" screen. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
     <string name="home_button_consent_confirm">Continue</string>
 
     <!-- Shown in the system Accessibility settings for HomeButtonService. -->
     <string name="a11y_home_button_label">Glass Launcher – Home button</string>
     <string name="a11y_home_button_summary">Open Glass with the Home key (no ADB)</string>
-    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, and, if Button shortcuts work in any app, the buttons you assigned — never screen content or your activity in other apps.</string>
+    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, the remote buttons you gave new jobs (in any app only if set to work there), and the button pressed on \"Add a button\" — never screen content or your activity in other apps.</string>
 
     <!-- Hold-Home Control Center (HoldHomePanel): button names shown above
          the selected button. -->

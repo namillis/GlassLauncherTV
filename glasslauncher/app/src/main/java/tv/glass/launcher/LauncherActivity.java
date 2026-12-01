@@ -917,14 +917,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private final int[]    menuOverlayLoc   = new int[2];
 
     // ── Remote-key → app shortcut state ──────────────────────────────────
-    // Curated list of TV-remote keycodes that are safe to remap. Order = row
-    // order in the config overlay. The four colour keys cover every TV remote
-    // we ship for; KEYCODE_MENU is included even though some remotes also
-    // surface it as a launcher-affordance — we trade that affordance for
-    // user-controlled remapping (the launcher itself does not consume MENU).
-    // KEYCODE_CAPTIONS is the standard subtitle / CC button on Android TV.
-    // GUIDE and SEARCH were removed at user request — neither is widely
-    // useful on the TV side and removing them keeps the overlay compact.
+    // Remote buttons with their own tag on the Remote buttons page: the four
+    // colour keys, Menu and Subtitle (the six buttons Button shortcuts
+    // offered before any button could be added). Any other button gets the
+    // plain button glyph. Which buttons can be remapped is RemoteButtons'.
     static final int[]            SHORTCUT_KEYCODES = {
             KeyEvent.KEYCODE_PROG_RED,
             KeyEvent.KEYCODE_PROG_GREEN,
@@ -933,12 +929,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             KeyEvent.KEYCODE_MENU,
             KeyEvent.KEYCODE_CAPTIONS,
     };
-    // Populated in onCreate() from string resources (see initShortcutLabels).
-    // Kept as an instance String[] so existing index-based accesses
-    // (SHORTCUT_LABELS.length, SHORTCUT_LABELS[i]) keep working without
-    // touching every callsite. Length and index order MUST stay locked to
-    // SHORTCUT_KEYCODES — they're parallel arrays.
-    private final String[] SHORTCUT_LABELS = new String[SHORTCUT_KEYCODES.length];
     // Color tag drawn next to each row label. ARGB. 0 = no colour (the
     // SHORTCUT_GLYPHS slot picks up — Menu and Subtitle render small
     // monochrome glyphs in place of the colour disc).
@@ -947,7 +937,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     };
 
     /** Shortcut row indicator kind. Parallel to {@link #SHORTCUT_KEYCODES}
-     *  / {@link #SHORTCUT_LABELS} / {@link #SHORTCUT_TAGS}. The four
+     *  / {@link #SHORTCUT_TAGS}. The four
      *  colour rows show {@link #GLYPH_DOT} (a solid colour disc using
      *  the matching {@code SHORTCUT_TAGS} colour); Menu and Subtitle
      *  render small monochrome glyphs ({@link #GLYPH_HAMBURGER} =
@@ -961,12 +951,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private static final int[]    SHORTCUT_GLYPHS = {
             GLYPH_DOT, GLYPH_DOT, GLYPH_DOT, GLYPH_DOT, GLYPH_HAMBURGER, GLYPH_CC,
     };
-    // Keyed by raw keycode → package name. SparseArray fits the small,
-    // dense-int-key access pattern with zero autoboxing on every key press.
+    // Remote buttons: raw keycode → an app's package name or a RemoteButtons
+    // action token. SparseArray fits the small, dense-int-key access pattern
+    // with zero autoboxing on every key press.
     private final SparseArray<String> keyMap            = new SparseArray<>();
-    /** Glass's home screen is resumed. The Home button service leaves Button
-     *  shortcuts to it then (see {@link HomeOverridePlan#takesShortcut}). */
+    /** Glass's home screen is resumed. The Home button service hands it the
+     *  remote buttons it catches then (see {@link HomeOverridePlan#takesShortcut}). */
     static volatile boolean inFront;
+    /** The resumed home screen, for {@link #runRemoteButtonInFront}. Main thread. */
+    private static LauncherActivity front;
+    /** The open "Add a button" screen, or null. */
+    private RemoteCaptureView remoteCapture;
+    /** Whether this is a TCL TV, whose own button codes have names
+     *  ({@link RemoteButtons#tclName}). Read once, on first use. */
+    private Boolean tclTv;
 
     // ── Hidden apps ──────────────────────────────────────────────────────
     // Set of packages the user has hidden from the home shelf. Read on
@@ -2055,7 +2053,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         loadLayoutOptions();
         computeTileDims();
         pm = getPackageManager();
-        initShortcutLabels();
         initCaches();
         // User-preference-driven state must be loaded BEFORE the shelf is
         // populated. The v1.4.0 cold-start cache pre-paint inside
@@ -2134,6 +2131,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     protected void onResume() {
         super.onResume();
         inFront = true;
+        front = this;
+        // The service catches assigned remote buttons over Glass too.
+        HomeButtonService.onGlassFrontChanged();
         // Mark resumed BEFORE any of the receiver-touching helpers below
         // so a package broadcast that fires during the resume transition
         // sees us as resumed and schedules its reconcile normally instead
@@ -2301,14 +2301,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 case HoldHomePanel.OPEN_BLUETOOTH:
                     onBtPillPressed();
                     break;
-                case HoldHomePanel.OPEN_INPUTS: {
-                    showSettingsPanel();
-                    SettingsSheet sheet = settingsSheet;
-                    if (sheet != null && sheet.isShowing() && !tvInputApps().isEmpty()) {
-                        sheet.push(settingsInputsPage());
-                    }
+                case HoldHomePanel.OPEN_INPUTS:
+                    openInputs();
                     break;
-                }
+                case HoldHomePanel.OPEN_ALL_APPS:
+                    openAllAppsFromRemoteButton();
+                    break;
                 default:
                     break;
             }
@@ -2396,6 +2394,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     protected void onPause() {
         super.onPause();
         inFront = false;
+        if (front == this) front = null;
+        HomeButtonService.onGlassFrontChanged();
+        // "Add a button" only listens while Glass is in front.
+        closeRemoteCapture();
         // Mark paused FIRST so a package broadcast that fires during the
         // pause transition takes the paused-skip path. The order pairs
         // with {@link #onResume}'s "set false first" so the receiver
@@ -2463,6 +2465,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     protected void onDestroy() {
         if (TvGlassRim.backdrop == rimBackdrop) TvGlassRim.backdrop = null;
         HoldHomePanel.clearSource(this);
+        if (front == this) front = null;
         destroyed = true;
         stopClock();
         uiHandler.removeCallbacksAndMessages(null);
@@ -8050,7 +8053,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void loadKeyMap() {
         keyMap.clear();
         String raw = prefs.getString(KEY_KEYMAP, null);
-        boolean dropped = KeymapStore.parseKeyMap(raw, SHORTCUT_KEYCODES, keyMap::put);
+        boolean dropped = KeymapStore.parseKeyMap(raw, keyMap::put);
         if (dropped) saveKeyMap();
     }
 
@@ -8139,9 +8142,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  stay valid; calls {@link #saveKeyMap()} at most once per
      *  reconcile no matter how many entries dropped.
      *
-     *  <p>Cheap on warm runs: {@link #SHORTCUT_KEYCODES} caps the
-     *  binding count at 6, so the inner ArraySet contains() check
-     *  runs at most 6 times. Accepts the freshly-built package set
+     *  <p>Cheap on warm runs: one ArraySet contains() check per
+     *  assigned button, a handful at most. Accepts the freshly-built package set
      *  from the reconcile body so the v1.4.x first cut's separate-
      *  ArraySet allocations (three sets built from the same data on
      *  every reconcile — see the v1.4.x reconcile body comment) are
@@ -8153,6 +8155,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         boolean changed = false;
         for (int i = keyMap.size() - 1; i >= 0; i--) {
             String pkg = keyMap.valueAt(i);
+            if (RemoteButtons.isAction(pkg)) continue;   // not an app
             if (pkg == null || !installedPkgs.contains(pkg)) {
                 keyMap.removeAt(i);
                 changed = true;
@@ -8401,17 +8404,24 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
-    /** Activity-level key dispatch. Two responsibilities:
-     *    1. While the settings sheet or Bluetooth panel is open, send every
-     *       key to it. Stops mapped shortcuts from firing while the user is
-     *       configuring them, and stops stray keys from bleeding through
-     *       to the shelf underneath.
-     *    2. Otherwise, look up the keycode in the in-memory keyMap.
-     *       Match → launch the assigned app and consume. Lookup runs only
-     *       on the first ACTION_DOWN (repeatCount == 0) to avoid relaunch
-     *       storms on a held key. */
+    /** Activity-level key dispatch. Three responsibilities:
+     *    1. While "Add a button" is open, it gets every key.
+     *    2. Look up the keycode in the in-memory keyMap, on every Glass
+     *       screen including the settings sheet, so a new button can be
+     *       tried right away. Match → run the button's action and consume.
+     *       Lookup runs only on the first ACTION_DOWN (repeatCount == 0) to
+     *       avoid relaunch storms on a held key; the rest of a taken press
+     *       is consumed too.
+     *    3. While the settings sheet (Bluetooth panel included) is open,
+     *       send it every other key, so stray keys don't bleed through to
+     *       the shelf underneath. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        RemoteCaptureView capture = remoteCapture;
+        if (capture != null) {
+            if (capture.onKey(event)) return true;
+            return super.dispatchKeyEvent(event);
+        }
         // If the idle-hide UI is active, the first key wakes it up.
         // Swallow the key so it doesn't simultaneously open an app or
         // activate a button shortcut. Re-arm the idle timer so the UI
@@ -8428,6 +8438,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             scheduleIdleHide();
             keyPressedSinceFront = true;
         }
+        // Remote buttons, before the settings sheet: they work there too.
+        int kc = event.getKeyCode();
+        if (keyMap.size() > 0 && !isCoreNavKey(kc) && keyMap.get(kc) != null) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (runRemoteButton(kc)) { remoteButtonTaken = kc; return true; }
+            } else if (kc == remoteButtonTaken) {
+                // The repeats and UP of a press whose DOWN ran an action.
+                if (event.getAction() == KeyEvent.ACTION_UP) remoteButtonTaken = -1;
+                return true;
+            }
+        }
         SettingsSheet sheet = settingsSheet;
         if (sheet != null && sheet.isShowing()) {
             if (sheet.handleKeyEvent(event)) return true;
@@ -8437,21 +8458,99 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (isLetThroughKey(event.getKeyCode())) return super.dispatchKeyEvent(event);
             return true;
         }
-        if (event.getAction() == KeyEvent.ACTION_DOWN
-                && event.getRepeatCount() == 0
-                && keyMap.size() > 0
-                && !isCoreNavKey(event.getKeyCode())) {
-            String pkg = keyMap.get(event.getKeyCode());
-            if (pkg != null) {
-                AppInfo app = findAppByPackage(pkg);
-                if (app != null) { launchApp(app); return true; }
-                // Mapped to an uninstalled package — clean up so the slot
-                // becomes free again on next config open.
-                keyMap.delete(event.getKeyCode());
-                saveKeyMap();
-            }
-        }
         return super.dispatchKeyEvent(event);
+    }
+
+    /** The key whose DOWN ran a Remote buttons action here; its repeats and
+     *  UP are consumed too. */
+    private int remoteButtonTaken = -1;
+
+    /** Run a Remote buttons action for {@code keyCode}. False when the button
+     *  has none, or its app is gone (then the binding is dropped and the
+     *  press goes on as normal). */
+    private boolean runRemoteButton(int keyCode) {
+        String value = keyMap.get(keyCode);
+        if (value == null) return false;
+        // Buttons work in settings too, so a new one can be tried at once.
+        SettingsSheet sheet = settingsSheet;
+        boolean sheetOpen = sheet != null && sheet.isShowing();
+        if (!RemoteButtons.isAction(value)) {
+            AppInfo app = findAppByPackage(value);
+            if (app != null) {
+                // Leaving Glass closes the sheet, as its pickers do.
+                if (sheetOpen) hideSettingsPanel();
+                launchApp(app);
+                return true;
+            }
+            // Mapped to an uninstalled package — clean up so the button
+            // does its own thing again.
+            keyMap.delete(keyCode);
+            saveKeyMap();
+            return false;
+        }
+        switch (value) {
+            case RemoteButtons.HOME:
+                if (sheetOpen) hideSettingsPanel();
+                closeDrawer();
+                break;
+            case RemoteButtons.ALL_APPS:
+                if (sheetOpen && !singleRow) openAllAppsFromSettings();
+                else openAllAppsFromRemoteButton();
+                break;
+            case RemoteButtons.CONTROL_CENTER:
+                // Drawn by the Home button service; without it, Glass's own.
+                if (!HomeButtonService.showControlCenterIfRunning()) showSettingsPanel();
+                break;
+            case RemoteButtons.INPUTS:
+                openInputs();
+                break;
+            case RemoteButtons.SLEEP:
+                if (!HomeButtonService.sleepIfRunning()) showToast(getString(R.string.toast_sleep_needs_service));
+                break;
+            case RemoteButtons.NONE:
+            default:
+                break;
+        }
+        return true;
+    }
+
+    /** All apps from a remote button: the grid, unless something else is on
+     *  screen or this is the single row (which has no grid). */
+    private void openAllAppsFromRemoteButton() {
+        AppDrawer d = drawer;
+        if (singleRow || anyOverlayLogicallyOpen() || idleHideActive) return;
+        if (d != null && d.getVisibility() == View.VISIBLE) return;
+        RecyclingShelfView s = shelf;
+        if (s != null && s.reorderMode) return;
+        openDrawer();
+    }
+
+    /** The Control Center's Inputs page, or the Control Center when the TV
+     *  has no inputs (it shows that there are none). */
+    private void openInputs() {
+        showSettingsPanel();
+        SettingsSheet sheet = settingsSheet;
+        if (sheet != null && sheet.isShowing() && !tvInputApps().isEmpty()) {
+            sheet.push(settingsInputsPage());
+        }
+    }
+
+    /** A remote button the Home button service caught while Glass was in
+     *  front (keys the TV handles itself, such as TCL's app buttons, never
+     *  reach the window). Runs it like {@link #dispatchKeyEvent} would.
+     *  Main thread. */
+    static void runRemoteButtonInFront(int keyCode) {
+        LauncherActivity a = front;
+        if (a == null || a.destroyed) return;
+        if (a.idleHideActive) {
+            a.applyIdleHide(false);
+            a.scheduleIdleHide();
+            return;
+        }
+        a.scheduleIdleHide();
+        RemoteCaptureView capture = a.remoteCapture;
+        if (capture != null) { capture.onCaught(keyCode); return; }
+        a.runRemoteButton(keyCode);
     }
 
     // ── Settings sheet ───────────────────────────────────────────────────
@@ -8906,8 +9005,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     getString(R.string.settings_desc_hidden_apps),
                     hidden > 0 ? Integer.toString(hidden) : getString(R.string.settings_value_none),
                     SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsHiddenAppsPage())));
-            rows.add(pageRow("shortcuts", R.string.settings_row_button_shortcuts,
-                    getString(R.string.settings_desc_button_shortcuts),
+            rows.add(pageRow("shortcuts", R.string.settings_row_remote_buttons,
+                    getString(R.string.settings_desc_remote_buttons),
                     shortcuts > 0 ? Integer.toString(shortcuts) : getString(R.string.settings_value_none),
                     SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsShortcutsPage())));
             rows.add(onOffRow("home_opens_all_apps", R.string.settings_row_home_opens_all_apps,
@@ -8938,25 +9037,211 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return page;
     }
 
+    /** Remote buttons: "Add a button", each button that has an action,
+     *  "Works in any app", and the buttons that keep their jobs. */
     private SettingsSheet.Page settingsShortcutsPage() {
         return new SettingsSheet.Page("shortcuts",
-                getString(R.string.settings_title_shortcuts), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_remote_buttons), getString(R.string.settings_hint_open), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
-            for (int i = 0; i < SHORTCUT_KEYCODES.length; i++) {
-                final int slot = i;
-                String pkg = keyMap.get(SHORTCUT_KEYCODES[i]);
-                AppInfo app = pkg != null ? findAppByPackage(pkg) : null;
-                rows.add(new SettingsSheet.Row("slot:" + SHORTCUT_KEYCODES[i],
-                        getString(R.string.settings_row_shortcut_button, SHORTCUT_LABELS[i]))
-                        .iconView(new ShortcutTagView(SHORTCUT_GLYPHS[i], SHORTCUT_TAGS[i]), 11)
-                        .value(getString(R.string.settings_value_open, app != null
-                                        ? app.label : getString(R.string.keymap_not_assigned)),
-                                app != null ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_OFF)
-                        .onActivate(() -> settingsSheet.push(settingsShortcutAppPage(slot))));
+            rows.add(new SettingsSheet.Row("add", getString(R.string.remote_button_add))
+                    .description(getString(R.string.remote_button_add_desc))
+                    .iconRes(R.drawable.ic_btp_add)
+                    .value("›", SettingsSheet.VALUE_LINK)
+                    .onActivate(this::showRemoteCapture));
+            for (int keyCode : assignedRemoteButtons()) {
+                String value = keyMap.get(keyCode);
+                SettingsSheet.Row row = new SettingsSheet.Row("slot:" + keyCode,
+                        remoteButtonLabel(keyCode))
+                        .description(remoteActionSentence(value))
+                        .value(getString(R.string.settings_value_open, remoteActionName(value)),
+                                SettingsSheet.VALUE_LINK)
+                        .onActivate(() -> settingsSheet.push(settingsRemoteActionPage(keyCode)));
+                int slot = shortcutSlot(keyCode);
+                if (slot >= 0) {
+                    row.iconView(new ShortcutTagView(SHORTCUT_GLYPHS[slot], SHORTCUT_TAGS[slot]), 11);
+                } else {
+                    row.iconRes(R.drawable.ic_remote_button);
+                }
+                rows.add(row);
             }
             rows.add(shortcutsAnyAppRow());
+            rows.add(SettingsSheet.Row.info("cant_change",
+                    getString(R.string.remote_button_cant_change)).gapBefore());
             return rows;
-        }).icon(R.drawable.ic_cc_grid);
+        }).icon(R.drawable.ic_btp_remote);
+    }
+
+    /** Buttons with an action, by name. An app that isn't in the app list
+     *  (yet) is left out; {@link #pruneKeyMap} drops it once it is gone. */
+    private List<Integer> assignedRemoteButtons() {
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < keyMap.size(); i++) {
+            String value = keyMap.valueAt(i);
+            if (!RemoteButtons.isAction(value) && findAppByPackage(value) == null) continue;
+            out.add(keyMap.keyAt(i));
+        }
+        Collections.sort(out, (a, b) ->
+                String.CASE_INSENSITIVE_ORDER.compare(remoteButtonName(a), remoteButtonName(b)));
+        return out;
+    }
+
+    /** Index of a button with its own tag in {@link #SHORTCUT_KEYCODES}, or -1. */
+    private static int shortcutSlot(int keyCode) {
+        for (int i = 0; i < SHORTCUT_KEYCODES.length; i++) {
+            if (SHORTCUT_KEYCODES[i] == keyCode) return i;
+        }
+        return -1;
+    }
+
+    /** The action's short name: the app's name, or "All apps" and so on. */
+    private String remoteActionName(String value) {
+        if (value == null) return getString(R.string.remote_action_not_changed);
+        if (!RemoteButtons.isAction(value)) {
+            AppInfo app = findAppByPackage(value);
+            return app != null ? app.label : value;
+        }
+        switch (value) {
+            case RemoteButtons.HOME:           return getString(R.string.remote_action_home);
+            case RemoteButtons.ALL_APPS:       return getString(R.string.remote_action_all_apps);
+            case RemoteButtons.CONTROL_CENTER: return getString(R.string.remote_action_control_center);
+            case RemoteButtons.INPUTS:         return getString(R.string.cc_inputs);
+            case RemoteButtons.SLEEP:          return getString(R.string.panel_sleep);
+            case RemoteButtons.NONE:
+            default:                           return getString(R.string.remote_action_none);
+        }
+    }
+
+    /** What the button does, for its row: "Opens Nuvio". */
+    private String remoteActionSentence(String value) {
+        if (RemoteButtons.NONE.equals(value)) return getString(R.string.remote_row_none);
+        if (RemoteButtons.SLEEP.equals(value)) return getString(R.string.remote_row_sleep);
+        return getString(R.string.remote_row_opens, remoteActionName(value));
+    }
+
+    /** What one button does: Not changed, Do nothing, Glass's own screens,
+     *  the TV's, or an app. OK picks one and goes back to Remote buttons. */
+    private SettingsSheet.Page settingsRemoteActionPage(int keyCode) {
+        final String button = remoteButtonLabel(keyCode);
+        SettingsSheet.Page page = new SettingsSheet.Page("remote_action", button,
+                getString(R.string.settings_hint_choose), () -> {
+            List<SettingsSheet.Row> rows = new ArrayList<>();
+            String bound = keyMap.get(keyCode);
+            rows.add(remoteActionRow(keyCode, null, R.string.remote_action_not_changed,
+                    R.drawable.ic_undo, getString(R.string.remote_desc_not_changed, button), bound));
+            rows.add(remoteActionRow(keyCode, RemoteButtons.NONE, R.string.remote_action_none,
+                    R.drawable.ic_block, getString(R.string.remote_desc_none, button), bound));
+            rows.add(SettingsSheet.Row.section("glass", getString(R.string.remote_section_glass)));
+            rows.add(remoteActionRow(keyCode, RemoteButtons.HOME, R.string.remote_action_home,
+                    R.drawable.ic_cc_home, getString(R.string.remote_desc_opens, button,
+                            getString(R.string.remote_action_home)), bound));
+            if (!singleRow) {
+                rows.add(remoteActionRow(keyCode, RemoteButtons.ALL_APPS, R.string.remote_action_all_apps,
+                        R.drawable.ic_cc_grid, getString(R.string.remote_desc_opens, button,
+                                getString(R.string.remote_action_all_apps)), bound));
+            }
+            rows.add(remoteActionRow(keyCode, RemoteButtons.CONTROL_CENTER,
+                    R.string.remote_action_control_center, R.drawable.ic_control_center,
+                    getString(R.string.remote_desc_control_center, button), bound));
+            List<SettingsSheet.Row> tv = new ArrayList<>();
+            if (!tvInputApps().isEmpty()) {
+                tv.add(remoteActionRow(keyCode, RemoteButtons.INPUTS, R.string.cc_inputs,
+                        R.drawable.ic_cc_input, getString(R.string.remote_desc_opens, button,
+                                getString(R.string.cc_inputs)), bound));
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                SettingsSheet.Row sleep = remoteActionRow(keyCode, RemoteButtons.SLEEP,
+                        R.string.panel_sleep, R.drawable.ic_cc_power,
+                        getString(R.string.remote_desc_sleep, button), bound);
+                // Sleep is the Home button service's system action.
+                if (!HomeButtonService.isConnected()) {
+                    sleep.description(getString(R.string.remote_desc_needs_service)).dimmed(true);
+                }
+                tv.add(sleep);
+            }
+            if (!tv.isEmpty()) {
+                rows.add(SettingsSheet.Row.section("tv", getString(R.string.remote_section_tv)));
+                rows.addAll(tv);
+            }
+            rows.add(SettingsSheet.Row.section("apps", getString(R.string.remote_section_apps)));
+            List<AppInfo> apps = new ArrayList<>(appList);
+            Collections.sort(apps, (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label));
+            for (AppInfo app : apps) {
+                if (app.tvInputId != null) continue;   // inputs aren't apps to open
+                rows.add(new SettingsSheet.Row("app:" + app.packageName, app.label)
+                        .icon(smallIconFor(app), app.packageName)
+                        .description(getString(R.string.remote_desc_opens, button, app.label))
+                        .value(app.packageName.equals(bound) ? "✓" : null, SettingsSheet.VALUE_ACCENT)
+                        .onActivate(() -> assignRemoteButton(keyCode, app.packageName)));
+            }
+            return rows;
+        });
+        String current = keyMap.get(keyCode);
+        page.initialKey = remoteActionKey(current);
+        page.iconRes = R.drawable.ic_btp_remote;
+        return page;
+    }
+
+    /** The row key of an action on {@link #settingsRemoteActionPage}. */
+    private static String remoteActionKey(String value) {
+        if (value == null) return "act:not_changed";
+        return RemoteButtons.isAction(value) ? "act:" + value : "app:" + value;
+    }
+
+    private SettingsSheet.Row remoteActionRow(int keyCode, String value, int labelRes, int iconRes,
+                                              String description, String bound) {
+        boolean checked = value == null ? bound == null : value.equals(bound);
+        return new SettingsSheet.Row(remoteActionKey(value), getString(labelRes))
+                .iconRes(iconRes)
+                .description(description)
+                .value(checked ? "✓" : null, SettingsSheet.VALUE_ACCENT)
+                .onActivate(() -> assignRemoteButton(keyCode, value));
+    }
+
+    /** Save a button's action ({@code null}: Not changed) and go back to
+     *  Remote buttons on its row. */
+    private void assignRemoteButton(int keyCode, String value) {
+        if (value == null) keyMap.delete(keyCode);
+        else keyMap.put(keyCode, value);
+        saveKeyMap();
+        SettingsSheet sheet = settingsSheet;
+        if (sheet != null && "remote_action".equals(sheet.pageId())) {
+            sheet.back(value != null ? "slot:" + keyCode : "add");
+        }
+        refreshSettingsRows();
+    }
+
+    /** "Add a button": a full-screen prompt over the settings page that
+     *  waits for one remote button, then opens its action page. */
+    private void showRemoteCapture() {
+        if (remoteCapture != null || destroyed || root == null) return;
+        RemoteCaptureView v = new RemoteCaptureView(this, density,
+                !HomeButtonService.isConnected(), new RemoteCaptureView.Listener() {
+                    @Override public void onCaught(int keyCode) {
+                        closeRemoteCapture();
+                        SettingsSheet sheet = settingsSheet;
+                        if (sheet != null && sheet.isShowing()) {
+                            sheet.push(settingsRemoteActionPage(keyCode));
+                        }
+                    }
+                    @Override public void onCancel() {
+                        closeRemoteCapture();
+                    }
+                });
+        root.addView(v, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        v.bringToFront();
+        remoteCapture = v;
+        // The service sees buttons the TV keeps from the window.
+        HomeButtonService.setCapture(true);
+    }
+
+    private void closeRemoteCapture() {
+        RemoteCaptureView v = remoteCapture;
+        if (v == null) return;
+        remoteCapture = null;
+        HomeButtonService.setCapture(false);
+        ViewGroup parent = (ViewGroup) v.getParent();
+        if (parent != null) parent.removeView(v);
     }
 
     /** "Works in any app" (off by default): assigned buttons open their app
@@ -8990,33 +9275,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         prefs.edit().putBoolean(KEY_SHORTCUTS_ANY_APP, !shortcutsAnyAppOn()).apply();
         HomeButtonService.refreshIfRunning();
         refreshSettingsRows();
-    }
-
-    private SettingsSheet.Page settingsShortcutAppPage(int slot) {
-        final int keyCode = SHORTCUT_KEYCODES[slot];
-        SettingsSheet.Page page = new SettingsSheet.Page("shortcut_app",
-                getString(R.string.settings_row_shortcut_button, SHORTCUT_LABELS[slot]),
-                getString(R.string.settings_hint_choose), () -> {
-            List<SettingsSheet.Row> rows = new ArrayList<>();
-            String bound = keyMap.get(keyCode);
-            rows.add(new SettingsSheet.Row("none", getString(R.string.keymap_not_assigned))
-                    .icon(null, "")
-                    .value(bound == null ? "✓" : null, SettingsSheet.VALUE_ACCENT)
-                    .onActivate(() -> assignShortcut(keyCode, null)));
-            List<AppInfo> apps = new ArrayList<>(appList);
-            Collections.sort(apps, (a, b) -> String.CASE_INSENSITIVE_ORDER.compare(a.label, b.label));
-            for (AppInfo app : apps) {
-                rows.add(new SettingsSheet.Row("app:" + app.packageName, app.label)
-                        .icon(smallIconFor(app), app.packageName)
-                        .value(app.packageName.equals(bound) ? "✓" : null, SettingsSheet.VALUE_ACCENT)
-                        .onActivate(() -> assignShortcut(keyCode, app.packageName)));
-            }
-            return rows;
-        });
-        String current = keyMap.get(keyCode);
-        page.initialKey = current != null ? "app:" + current : "none";
-        page.iconRes = R.drawable.ic_cc_grid;
-        return page;
     }
 
     private SettingsSheet.Page settingsDevicePage() {
@@ -9482,12 +9740,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     private int assignedShortcutCount() {
-        int n = 0;
-        for (int keyCode : SHORTCUT_KEYCODES) {
-            String pkg = keyMap.get(keyCode);
-            if (pkg != null && findAppByPackage(pkg) != null) n++;
-        }
-        return n;
+        return assignedRemoteButtons().size();
     }
 
     /** The round list icon for an app, or null while it loads; it then
@@ -9527,15 +9780,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (!hiddenAppsChanged) return;
         hiddenAppsChanged = false;
         applyShelfApps(shelf);
-    }
-
-    private void assignShortcut(int keyCode, String pkg) {
-        if (pkg == null) keyMap.delete(keyCode);
-        else keyMap.put(keyCode, pkg);
-        saveKeyMap();
-        SettingsSheet sheet = settingsSheet;
-        if (sheet != null && "shortcut_app".equals(sheet.pageId())) sheet.back();
-        refreshSettingsRows();
     }
 
     /** Confirm the elevated package changes before connecting to local ADB. */
@@ -11444,16 +11688,43 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         timeReceiverRegistered = false;
     }
 
-    /** Resolve the user-visible labels for every remappable remote key from
-     *  string resources. Called once from onCreate; the resulting array is
-     *  read on every keymap-overlay open and on every picker-title rebuild. */
-    private void initShortcutLabels() {
-        SHORTCUT_LABELS[0] = getString(R.string.key_red);
-        SHORTCUT_LABELS[1] = getString(R.string.key_green);
-        SHORTCUT_LABELS[2] = getString(R.string.key_yellow);
-        SHORTCUT_LABELS[3] = getString(R.string.key_blue);
-        SHORTCUT_LABELS[4] = getString(R.string.key_menu);
-        SHORTCUT_LABELS[5] = getString(R.string.key_subtitle);
+    /** A remote button's name, as in "Netflix button": the colour keys,
+     *  Menu and Subtitle from string resources, TCL's own codes on a TCL TV,
+     *  then Android's key name, then the number. */
+    private String remoteButtonName(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_PROG_RED:    return getString(R.string.key_red);
+            case KeyEvent.KEYCODE_PROG_GREEN:  return getString(R.string.key_green);
+            case KeyEvent.KEYCODE_PROG_YELLOW: return getString(R.string.key_yellow);
+            case KeyEvent.KEYCODE_PROG_BLUE:   return getString(R.string.key_blue);
+            case KeyEvent.KEYCODE_MENU:        return getString(R.string.key_menu);
+            case KeyEvent.KEYCODE_CAPTIONS:    return getString(R.string.key_subtitle);
+            default: break;
+        }
+        if (isTclTv()) {
+            String tcl = RemoteButtons.tclName(keyCode);
+            if (tcl != null) return tcl;
+        }
+        String common = RemoteButtons.commonName(keyCode);
+        if (common != null) return common;
+        String name = RemoteButtons.prettyKeyName(KeyEvent.keyCodeToString(keyCode));
+        return name != null ? name : getString(R.string.remote_button_number, keyCode);
+    }
+
+    /** "Netflix button". */
+    private String remoteButtonLabel(int keyCode) {
+        return getString(R.string.settings_row_shortcut_button, remoteButtonName(keyCode));
+    }
+
+    /** TCL's TVs: TCL as the maker or brand, or TCL Guard's Auto Launch
+     *  permission on the system (see {@link TclAutoLaunch}). */
+    private boolean isTclTv() {
+        Boolean known = tclTv;
+        if (known != null) return known;
+        String maker = (Build.MANUFACTURER + " " + Build.BRAND).toLowerCase(java.util.Locale.US);
+        boolean tcl = maker.contains("tcl") || TclAutoLaunch.mode(this) != TclAutoLaunch.ABSENT;
+        tclTv = tcl;
+        return tcl;
     }
 
     private void initCaches() {
@@ -11891,7 +12162,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return rowLayout.homeRadius;
     }
 
-    /** Per-row indicator view for the Button shortcuts page. Renders one
+    /** Per-row indicator view for the Remote buttons page. Renders one
      *  of three glyphs ({@link #GLYPH_DOT} colour disc, {@link
      *  #GLYPH_HAMBURGER} 3-line menu glyph, {@link #GLYPH_CC} closed-
      *  captions badge) at a tiny dp(11) container size, centred via
