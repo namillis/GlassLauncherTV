@@ -39,11 +39,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   any button on the remote, not just the color, menu and subtitle buttons:
   **Add a button**, press it, then choose Not changed, Do nothing, Glass home,
   All apps, Control Center, Inputs, Sleep or an app. The arrows, OK, Back,
-  Home, volume, power and the mic keep their jobs. TCL's own buttons show by
-  name on TCL TVs. With the Home button service on, Glass also catches buttons
-  the TV handles itself (such as TCL's app buttons) while Glass is in front.
-  Buttons now work in Settings too, so a new one can be tried right away.
-  Existing button shortcuts carry over.
+  Home, volume, mute, power, search and the mic keep their jobs. TCL's own
+  buttons show by name on TCL TVs. With the Home button service on, Glass also
+  catches buttons the TV handles itself (such as TCL's app buttons) while
+  Glass is in front. Buttons now work in Settings too, so a new one can be
+  tried right away. Existing button shortcuts carry over.
 - **Recent and Most used.** The hold-Home bar now shows your most recent
   apps by default, with Favorites and Most used (the last 30 days) as
   options under **Hold-Home apps**. **Sort all apps** on the Apps page lists

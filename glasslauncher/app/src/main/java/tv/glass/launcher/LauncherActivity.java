@@ -8406,14 +8406,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     /** Activity-level key dispatch. Three responsibilities:
      *    1. While "Add a button" is open, it gets every key.
-     *    2. While the settings sheet or Bluetooth panel is open, send every
-     *       key to it. Stops mapped buttons from firing while the user is
-     *       configuring them, and stops stray keys from bleeding through
-     *       to the shelf underneath.
-     *    3. Otherwise, look up the keycode in the in-memory keyMap.
-     *       Match → run the button's action and consume. Lookup runs only
-     *       on the first ACTION_DOWN (repeatCount == 0) to avoid relaunch
-     *       storms on a held key; the rest of a taken press is consumed too. */
+     *    2. Look up the keycode in the in-memory keyMap, on every Glass
+     *       screen including the settings sheet, so a new button can be
+     *       tried right away. Match → run the button's action and consume.
+     *       Lookup runs only on the first ACTION_DOWN (repeatCount == 0) to
+     *       avoid relaunch storms on a held key; the rest of a taken press
+     *       is consumed too.
+     *    3. While the settings sheet (Bluetooth panel included) is open,
+     *       send it every other key, so stray keys don't bleed through to
+     *       the shelf underneath. */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         RemoteCaptureView capture = remoteCapture;
