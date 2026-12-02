@@ -167,6 +167,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   the gear fades, and opens again when you press a button. With the big
   clock, the bubble held only the gear, so it now fades out instead of
   staying as an empty circle.
+- **Accessibility opens on TCL TVs.** The Control Center's Accessibility
+  button said "You don't have an app that can do that" on TCL Google TVs,
+  where the standard accessibility link goes to a Google placeholder. It now
+  opens TV Settings' own Accessibility page first. The Home button's turn-on
+  step, which falls back to the same screen, is fixed with it.
 
 ## [1.0.9] — 2026-11-20
 
