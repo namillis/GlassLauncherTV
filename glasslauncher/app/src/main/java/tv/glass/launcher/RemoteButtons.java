@@ -5,7 +5,7 @@ import android.view.KeyEvent;
 import java.util.Locale;
 
 /**
- * Remote buttons (Settings &gt; Apps &amp; shortcuts &gt; Remote buttons): which
+ * Remote buttons (Settings &gt; Remote &gt; Your buttons): which
  * buttons can get a new action, the actions besides opening an app, and how
  * a button is named. Pure Java, so the rules are unit tested.
  *
@@ -22,15 +22,18 @@ final class RemoteButtons {
     static final String HOME = "@home";
     /** The app grid. */
     static final String ALL_APPS = "@all_apps";
-    /** The hold-Home bar (Control Center), drawn by the Home button
-     *  service; without the service, on Glass, Glass's settings panel. */
-    static final String CONTROL_CENTER = "@control_center";
+    /** The Quick bar, the hold-Home bar drawn by the Home button service;
+     *  without the service, on Glass, the Control Center. The token is the
+     *  bar's old name, kept so buttons set before the rename still work. */
+    static final String QUICK_BAR = "@control_center";
+    /** Glass's Control Center, the corner panel on the home screen. */
+    static final String CONTROL_CENTER = "@control_center_panel";
     /** The TV inputs page. */
     static final String INPUTS = "@inputs";
     /** Put the TV to sleep. */
     static final String SLEEP = "@sleep";
 
-    private static final String[] ACTIONS = {NONE, HOME, ALL_APPS, CONTROL_CENTER, INPUTS, SLEEP};
+    private static final String[] ACTIONS = {NONE, HOME, ALL_APPS, QUICK_BAR, CONTROL_CENTER, INPUTS, SLEEP};
 
     /** Buttons that keep their jobs: moving around and choosing (the arrows,
      *  OK, Back), Home (the Home button service's), volume, mute, power and

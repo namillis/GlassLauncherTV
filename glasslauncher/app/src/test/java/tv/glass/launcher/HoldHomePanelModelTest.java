@@ -24,18 +24,18 @@ public class HoldHomePanelModelTest {
     // --- items ---------------------------------------------------------------
 
     @Test public void items_favoritesThenAllButtons() {
-        assertEquals("F0,F1,F2,HOME,INPUTS,BLUETOOTH,SLEEP,SETTINGS",
+        assertEquals("F0,F1,F2,HOME,INPUTS,BLUETOOTH,SLEEP,CONTROL_CENTER",
                 kinds(HoldHomePanelModel.items(3, true, true, true)));
     }
 
     @Test public void items_dropButtonsThatDontApply() {
         // A streamer with no TV inputs and no Bluetooth, on Android 8 (no Sleep action).
-        assertEquals("F0,HOME,SETTINGS", kinds(HoldHomePanelModel.items(1, false, false, false)));
+        assertEquals("F0,HOME,CONTROL_CENTER", kinds(HoldHomePanelModel.items(1, false, false, false)));
     }
 
     @Test public void items_noFavoritesStillHasHomeAndSettings() {
-        assertEquals("HOME,BLUETOOTH,SETTINGS", kinds(HoldHomePanelModel.items(0, false, true, false)));
-        assertEquals("HOME,SETTINGS", kinds(HoldHomePanelModel.items(-3, false, false, false)));
+        assertEquals("HOME,BLUETOOTH,CONTROL_CENTER", kinds(HoldHomePanelModel.items(0, false, true, false)));
+        assertEquals("HOME,CONTROL_CENTER", kinds(HoldHomePanelModel.items(-3, false, false, false)));
     }
 
     @Test public void items_capFavoritesAtSeven() {

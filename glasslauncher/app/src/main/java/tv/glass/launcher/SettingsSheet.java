@@ -174,6 +174,8 @@ final class SettingsSheet {
         Runnable activate;
         Runnable longActivate;
         IntConsumer step;
+        /** Draw {@link #iconRes} in its own colors (the Glass app icon), not tinted. */
+        boolean keepColors;
 
         Row(String key, CharSequence label) {
             this.key = key;
@@ -230,6 +232,8 @@ final class SettingsSheet {
         Row iconView(View view, int sizeDp) { iconView = view; iconSizeDp = sizeDp; return this; }
         /** A white vector icon, tinted with the row text. */
         Row iconRes(int res) { iconRes = res; return this; }
+        /** An icon drawn in its own colors (the Glass app icon). */
+        Row colorIcon(int res) { iconRes = res; keepColors = true; return this; }
         Row onActivate(Runnable action) { activate = action; return this; }
         /** Hold-OK action. A row with one runs {@link #activate} when OK is
          *  released instead of when it goes down. */
@@ -255,6 +259,9 @@ final class SettingsSheet {
         /** Draw as the Control Center (glass tiles over the home), not as a
          *  full-screen list. */
         boolean controlCenter;
+        /** The icon tile shows the focused row's icon instead of
+         *  {@link #iconRes} (Glass settings, option B). */
+        boolean glyphFollowsFocus;
 
         Page(String id, CharSequence title, CharSequence hint, Supplier<List<Row>> rows) {
             this.id = id;
@@ -1307,17 +1314,32 @@ final class SettingsSheet {
         int text = sel ? EdgeGlassStyle.SELECTED_TEXT : CC_LABEL;
         switch (row.kind) {
             case KIND_BUTTON:
-                v.glyph.setColorFilter(text);
+                if (row.keepColors) v.glyph.clearColorFilter();
+                else v.glyph.setColorFilter(text);
                 v.label.setTextColor(CC_LABEL);
+                // A button that can't work right now (Sleep without the
+                // Home button service) fades; OK says why.
+                float alpha = row.dimmed && !sel ? 0.45f : 1f;
+                v.glyphCircle.setAlpha(alpha);
+                v.label.setAlpha(alpha);
                 return;
             case KIND_TILE:
                 ((GradientDrawable) v.glyphCircle.getBackground()).setColor(row.iconActive
                         ? TILE_ICON_ACTIVE_BG : sel ? CC_CHIP_FOCUSED : CC_CHIP_IDLE);
                 v.glyph.setColorFilter(row.iconActive ? 0xFFFFFFFF
                         : row.iconAlert ? (sel ? CC_ALERT_SELECTED : CC_ALERT) : text);
+                // Faded like a dimmed button (Sleep timer without the Home
+                // button service); its second line says why.
+                float tileAlpha = row.dimmed && !sel ? 0.45f : 1f;
+                v.glyphCircle.setAlpha(tileAlpha);
+                v.label.setAlpha(tileAlpha);
+                v.description.setAlpha(tileAlpha);
                 break;
             default:
-                if (v.glyph != null) v.glyph.setColorFilter(text);
+                if (v.glyph != null) {
+                    if (row.keepColors) v.glyph.clearColorFilter();
+                    else v.glyph.setColorFilter(text);
+                }
                 v.value.setText(row.value);
                 v.value.setTextColor(sel ? EdgeGlassStyle.SELECTED_TEXT : CC_MUTED);
                 break;
@@ -1330,7 +1352,10 @@ final class SettingsSheet {
         v.bg.set(sel, sel ? 0 : SettingsPageColors.ROW_FILL);
         int text = sel ? SettingsPageColors.LABEL_FOCUSED : SettingsPageColors.LABEL;
         v.label.setTextColor(text);
-        if (v.glyph != null) v.glyph.setColorFilter(text);
+        if (v.glyph != null) {
+            if (row.keepColors) v.glyph.clearColorFilter();
+            else v.glyph.setColorFilter(text);
+        }
         if (v.iconView != null) v.iconView.setSelected(sel);
         CharSequence value = SettingsPageColors.pageValue(row.value, sel);
         v.value.setText(value);
@@ -1339,9 +1364,14 @@ final class SettingsSheet {
                 : sel ? SettingsPageColors.VALUE_FOCUSED : SettingsPageColors.VALUE);
     }
 
-    /** The left half describes the focused row: its name and description. */
+    /** The left half describes the focused row: its name and description,
+     *  and on a {@link Page#glyphFollowsFocus} page its icon. */
     private void paintDescription() {
         Row row = selected >= 0 && selected < rows.size() ? rows.get(selected) : null;
+        Entry entry = top();
+        if (entry != null && entry.page.glyphFollowsFocus && row != null && row.iconRes != 0) {
+            pageGlyph.setImageResource(row.iconRes);
+        }
         descTitle.setText(row != null ? row.label : null);
         CharSequence desc = row != null ? row.description : null;
         descText.setText(desc);

@@ -39,6 +39,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -2297,8 +2298,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         uiHandler.post(() -> {
             if (destroyed) return;
             switch (what) {
-                case HoldHomePanel.OPEN_SETTINGS:
-                    showSettingsPanel();
+                case HoldHomePanel.OPEN_CONTROL_CENTER:
+                    showControlCenter();
                     break;
                 case HoldHomePanel.OPEN_BLUETOOTH:
                     onBtPillPressed();
@@ -8501,9 +8502,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 if (sheetOpen && !singleRow) openAllAppsFromSettings();
                 else openAllAppsFromRemoteButton();
                 break;
+            case RemoteButtons.QUICK_BAR:
+                // Drawn by the Home button service; without it, the Control
+                // Center, the nearest thing on Glass.
+                if (!HomeButtonService.showQuickBarIfRunning()) showSettingsPanel();
+                break;
             case RemoteButtons.CONTROL_CENTER:
-                // Drawn by the Home button service; without it, Glass's own.
-                if (!HomeButtonService.showControlCenterIfRunning()) showSettingsPanel();
+                // A second press closes it, like the panel's own Back.
+                if (sheetOpen && "home".equals(sheet.pageId())) hideSettingsPanel();
+                else showControlCenter();
                 break;
             case RemoteButtons.INPUTS:
                 openInputs();
@@ -8619,6 +8626,19 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         settingsSheet.show(settingsHomePage());
     }
 
+    /** The Control Center itself. The sheet stays open while another app is
+     *  in front, so it may still show a Glass settings page; that page
+     *  closes first, the way Back would leave it. */
+    private void showControlCenter() {
+        SettingsSheet sheet = settingsSheet;
+        if (sheet != null && sheet.isShowing() && !"home".equals(sheet.pageId())) {
+            afterSettingsSheetHidden = this::showSettingsPanel;
+            sheet.hide();
+            return;
+        }
+        showSettingsPanel();
+    }
+
     /** Close the settings sheet. Layout changes rebuild the launcher once the
      *  sheet has slid away. */
     private void hideSettingsPanel() {
@@ -8721,112 +8741,345 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 .onActivate(open);
     }
 
-    /** First page of the sheet: the Control Center. Quick tiles for the
-     *  network, Bluetooth, TV inputs and wallpaper, then the launcher's own
-     *  settings, then round buttons for the app grid and system screens. */
+    /** First page of the sheet: the Control Center (option A,
+     *  design/settings-ia). Quick tiles for the TV, then Glass settings and
+     *  TV settings as two named rows, then Sleep and Accessibility. Glass's
+     *  own settings live one level down, on the full-screen Glass settings
+     *  page. */
     private SettingsSheet.Page settingsHomePage() {
         SettingsSheet.Page page = new SettingsSheet.Page("home",
-                getString(R.string.settings_title_main), getString(R.string.settings_hint_grid), () -> {
-            // S1B: no "Launcher" heading between the tiles and the rows.
+                getString(R.string.settings_title_cc), getString(R.string.settings_hint_grid), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>(controlCenterTiles());
-            // M2: rows show names only; each value is on its own page.
-            rows.add(pageRow("appearance", R.string.settings_row_appearance_menu,
-                    null, null, SettingsSheet.VALUE_LINK,
-                    () -> settingsSheet.push(settingsAppearancePage()))
-                    .spoken(appearanceSummary())
-                    .iconRes(R.drawable.ic_cc_appearance));
-            rows.add(pageRow("apps", R.string.settings_row_apps_menu,
-                    null, null, SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsAppsPage()))
-                    .spoken(getString(R.string.settings_summary_apps,
-                            countLabel(R.plurals.settings_count_hidden,
-                                    R.string.settings_count_hidden_none, hiddenAppsSorted().size()),
-                            countLabel(R.plurals.settings_count_shortcuts,
-                                    R.string.settings_count_shortcuts_none, assignedShortcutCount())))
-                    .iconRes(R.drawable.ic_cc_grid));
-            rows.add(pageRow("device", R.string.settings_row_device_menu,
-                    null, null, SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsDevicePage()))
-                    .spoken(getString(R.string.settings_summary_device,
-                            googleTvHomeStatusLabel().toLowerCase(java.util.Locale.getDefault())))
-                    .iconRes(R.drawable.ic_cc_home));
-            // Single-row mode has no app grid to open.
-            if (!singleRow) {
-                rows.add(SettingsSheet.Row.button("all_apps", getString(R.string.cc_all_apps),
-                        R.drawable.ic_cc_grid).onActivate(this::openAllAppsFromSettings));
-            }
-            rows.add(SettingsSheet.Row.button("accessibility", getString(R.string.cc_accessibility),
-                    R.drawable.ic_cc_accessibility).onActivate(() -> {
-                        hideSettingsPanel();
-                        openAccessibilitySettings();
-                    }));
-            rows.add(SettingsSheet.Row.button("system", getString(R.string.cc_system_settings),
-                    R.drawable.ic_btp_settings).onActivate(() -> {
+            // The Glass icon in its own colors, against Android's gray gear,
+            // so the two settings rows can't be mistaken for each other.
+            rows.add(new SettingsSheet.Row(ControlCenterLayout.GLASS_SETTINGS,
+                    getString(R.string.cc_glass_settings))
+                    .colorIcon(R.mipmap.ic_launcher)
+                    .value("›", SettingsSheet.VALUE_LINK)
+                    .onActivate(() -> settingsSheet.push(settingsRootPage())));
+            rows.add(new SettingsSheet.Row(ControlCenterLayout.TV_SETTINGS,
+                    getString(R.string.cc_tv_settings))
+                    .iconRes(R.drawable.ic_btp_settings)
+                    .value("›", SettingsSheet.VALUE_LINK)
+                    .onActivate(() -> {
                         hideSettingsPanel();
                         openSystemSettings();
                     }));
+            // Sleep is the Home button service's system action (Android 9+);
+            // without the service it fades, and OK opens the page that turns
+            // it on.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                boolean canSleep = HomeButtonService.isConnected();
+                rows.add(SettingsSheet.Row.button(ControlCenterLayout.SLEEP, getString(R.string.panel_sleep),
+                        R.drawable.ic_cc_power)
+                        .dimmed(!canSleep)
+                        .spoken(canSleep ? null : getString(R.string.toast_sleep_needs_service))
+                        .onActivate(this::sleepFromControlCenter));
+            }
+            rows.add(SettingsSheet.Row.button(ControlCenterLayout.ACCESSIBILITY,
+                    getString(R.string.cc_accessibility), R.drawable.ic_cc_accessibility)
+                    .onActivate(() -> {
+                        hideSettingsPanel();
+                        openAccessibilitySettings();
+                    }));
             return rows;
         });
-        // The version moved to an info row on Default home & backup.
         page.controlCenter = true;
         return page;
     }
 
-    /** Control Center tiles, two per line. The Inputs tile appears only on
-     *  TVs with HDMI or other inputs; Hidden apps fills an odd last slot. */
+    /** Control Center tiles, two per line ({@link ControlCenterLayout}). Inputs,
+     *  Picture and Screensaver appear only on TVs that have something behind
+     *  them. */
     private List<SettingsSheet.Row> controlCenterTiles() {
-        List<SettingsSheet.Row> tiles = new ArrayList<>();
         // HomeDebug.forceCc: debug-build capture switches (release: false).
         boolean online = netState != NET_NONE && !HomeDebug.forceCc("offline");
         boolean ethernet = online && netState == NET_ETHERNET;
         boolean btOn = this.btOn && !HomeDebug.forceCc("bt_off");
         boolean btConnected = btOn && (this.btConnected || HomeDebug.forceCc("bt_audio"));
-        tiles.add(SettingsSheet.Row.tile("network",
-                getString(ethernet ? R.string.cc_ethernet : R.string.cc_wifi),
-                ethernet ? R.drawable.ic_net_ethernet
-                        : online ? R.drawable.ic_net_wifi : R.drawable.ic_net_wifi_off,
-                online)
-                .iconAlert(!online)
-                .description(getString(online ? R.string.cc_connected : R.string.cc_not_connected))
-                .spoken(getString(online ? R.string.cc_connected : R.string.cc_not_connected)
-                        .toLowerCase(java.util.Locale.getDefault()))
-                .onActivate(() -> {
-                    hideSettingsPanel();
-                    openNetSettings();
-                }));
-        if (hasBluetooth) {
-            tiles.add(SettingsSheet.Row.tile("bluetooth", getString(R.string.bt_title),
-                    !btOn ? R.drawable.ic_bt_off : btConnected ? R.drawable.ic_bt_connected : R.drawable.ic_bt,
-                    btOn)
-                    .description(getString(btConnected ? R.string.cc_bt_audio_connected
-                            : btOn ? R.string.settings_value_on : R.string.settings_value_off))
-                    .spoken(getString(btConnected ? R.string.cc_bt_audio_connected
-                            : btOn ? R.string.settings_value_on : R.string.settings_value_off)
-                            .toLowerCase(java.util.Locale.getDefault()))
-                    .onActivate(this::onBtPillPressed));
-        }
         List<AppInfo> inputs = tvInputApps();
-        if (!inputs.isEmpty()) {
-            tiles.add(SettingsSheet.Row.tile("inputs", getString(R.string.cc_inputs),
-                    R.drawable.ic_cc_input, false)
-                    // M2: names only; the list is on the Inputs page.
-                    .spoken(inputsSpoken(inputs))
-                    .onActivate(() -> settingsSheet.push(settingsInputsPage())));
+        List<String> keys = ControlCenterLayout.tiles(hasBluetooth,
+                !inputs.isEmpty() || HomeDebug.forceCc("inputs"),
+                canOpen(SettingsLinks.PICTURE) || HomeDebug.forceCc("picture"),
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.P,
+                canOpen(SettingsLinks.SCREENSAVER));
+        List<SettingsSheet.Row> tiles = new ArrayList<>();
+        for (String key : keys) {
+            switch (key) {
+                case ControlCenterLayout.NETWORK:
+                    tiles.add(SettingsSheet.Row.tile(key,
+                            getString(ethernet ? R.string.cc_ethernet : R.string.cc_wifi),
+                            ethernet ? R.drawable.ic_net_ethernet
+                                    : online ? R.drawable.ic_net_wifi : R.drawable.ic_net_wifi_off,
+                            online)
+                            .iconAlert(!online)
+                            .description(getString(online ? R.string.cc_connected : R.string.cc_not_connected))
+                            .spoken(getString(online ? R.string.cc_connected : R.string.cc_not_connected)
+                                    .toLowerCase(java.util.Locale.getDefault()))
+                            .onActivate(() -> {
+                                hideSettingsPanel();
+                                openNetSettings();
+                            }));
+                    break;
+                case ControlCenterLayout.BLUETOOTH:
+                    tiles.add(SettingsSheet.Row.tile(key, getString(R.string.bt_title),
+                            !btOn ? R.drawable.ic_bt_off : btConnected ? R.drawable.ic_bt_connected : R.drawable.ic_bt,
+                            btOn)
+                            .description(getString(btConnected ? R.string.cc_bt_audio_connected
+                                    : btOn ? R.string.settings_value_on : R.string.settings_value_off))
+                            .spoken(getString(btConnected ? R.string.cc_bt_audio_connected
+                                    : btOn ? R.string.settings_value_on : R.string.settings_value_off)
+                                    .toLowerCase(java.util.Locale.getDefault()))
+                            .onActivate(this::onBtPillPressed));
+                    break;
+                case ControlCenterLayout.INPUTS:
+                    tiles.add(SettingsSheet.Row.tile(key, getString(R.string.cc_inputs),
+                            R.drawable.ic_cc_input, false)
+                            // M2: names only; the list is on the Inputs page.
+                            .spoken(inputsSpoken(inputs))
+                            .onActivate(() -> settingsSheet.push(settingsInputsPage())));
+                    break;
+                case ControlCenterLayout.PICTURE:
+                    tiles.add(SettingsSheet.Row.tile(key, getString(R.string.cc_picture),
+                            R.drawable.ic_cc_picture, false)
+                            .onActivate(() -> {
+                                hideSettingsPanel();
+                                openSettingsLink(SettingsLinks.PICTURE, R.string.toast_no_picture_settings);
+                            }));
+                    break;
+                case ControlCenterLayout.SLEEP_TIMER:
+                    tiles.add(sleepTimerTile());
+                    break;
+                case ControlCenterLayout.SCREENSAVER:
+                    tiles.add(SettingsSheet.Row.tile(key, getString(R.string.cc_screensaver),
+                            R.drawable.ic_cc_screensaver, false)
+                            .onActivate(() -> {
+                                hideSettingsPanel();
+                                openSettingsLink(SettingsLinks.SCREENSAVER, R.string.toast_no_screensaver);
+                            }));
+                    break;
+                default:
+                    break;
+            }
         }
-        // An odd count gets Hidden apps as a stand-in, placed before
-        // Wallpaper, so Wallpaper always ends the grid at the bottom right
-        // as in S1B (with no TV inputs, Hidden apps takes the Inputs slot).
-        if ((tiles.size() + 1) % 2 == 1) {
-            int hidden = hiddenAppsSorted().size();
-            tiles.add(SettingsSheet.Row.tile("hidden_apps", getString(R.string.cc_hidden_apps),
-                    R.drawable.ic_cc_hidden, false)
-                    .spoken(hidden > 0 ? Integer.toString(hidden)
-                            : getString(R.string.settings_value_none).toLowerCase(java.util.Locale.getDefault()))
-                    .onActivate(() -> settingsSheet.push(settingsHiddenAppsPage())));
-        }
-        tiles.add(SettingsSheet.Row.tile("wallpaper", getString(R.string.cc_wallpaper),
-                R.drawable.ic_cc_wallpaper, false)
-                .spoken(wallpaperSpoken())
-                .onActivate(() -> settingsSheet.push(settingsWallpaperPage())));
         return tiles;
+    }
+
+    /** Whether an action leads to a real screen here: something handles it,
+     *  and it isn't Google TV's "no app can do that" placeholder. */
+    private boolean canOpen(String action) {
+        try {
+            ResolveInfo info = getPackageManager().resolveActivity(new Intent(action),
+                    PackageManager.MATCH_DEFAULT_ONLY);
+            return info != null && info.activityInfo != null
+                    && SettingsLinks.usable(info.activityInfo.packageName);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Open a system screen by action, or say it can't be opened. */
+    private void openSettingsLink(String action, int failRes) {
+        try {
+            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            showError(getString(failRes));
+        }
+    }
+
+    /** The Control Center's Sleep button: the TV sleeps through the Home
+     *  button service. Without it, say so and open the page that turns it on. */
+    private void sleepFromControlCenter() {
+        if (HomeButtonService.sleepIfRunning()) {
+            hideSettingsPanel();
+            return;
+        }
+        openHomeButtonPageForSleep();
+    }
+
+    private void openHomeButtonPageForSleep() {
+        SettingsSheet sheet = settingsSheet;
+        if (sheet == null || !sheet.isShowing()) return;
+        showToast(getString(R.string.toast_sleep_needs_service));
+        sheet.push(settingsHomeButtonPage());
+    }
+
+    /** The Sleep timer tile: "Off", or the time left with the glyph lit
+     *  while it runs. The timer lives in the Home button service; without
+     *  the service the tile fades and OK opens the page that turns it on. */
+    private SettingsSheet.Row sleepTimerTile() {
+        boolean canSleep = HomeButtonService.isConnected();
+        long due = HomeButtonService.sleepTimerDueAt();
+        long now = SystemClock.elapsedRealtime();
+        int left = SleepTimer.minutesLeft(due, now);
+        scheduleSleepTimerRedraw(due, now);
+        String line = !canSleep ? getString(R.string.cc_needs_home_button)
+                : left > 0 ? getString(R.string.cc_sleep_timer_left, left)
+                : getString(R.string.settings_value_off);
+        return SettingsSheet.Row.tile(ControlCenterLayout.SLEEP_TIMER, getString(R.string.cc_sleep_timer),
+                R.drawable.ic_cc_sleep_timer, left > 0)
+                .description(line)
+                .spoken(left > 0 ? getResources().getQuantityString(R.plurals.sleep_timer_left, left, left)
+                        : canSleep ? getString(R.string.settings_value_off).toLowerCase(java.util.Locale.getDefault())
+                        : getString(R.string.toast_sleep_needs_service))
+                .dimmed(!canSleep)
+                .onActivate(() -> {
+                    if (HomeButtonService.isConnected()) settingsSheet.push(settingsSleepTimerPage());
+                    else openHomeButtonPageForSleep();
+                });
+    }
+
+    /** Redraw the open sheet when the Sleep timer's minutes left change, so
+     *  the tile and the page count down. Rescheduled by each redraw; stops
+     *  with the timer or once the sheet is closed. */
+    private final Runnable sleepTimerRedraw = () -> {
+        SettingsSheet sheet = settingsSheet;
+        if (!destroyed && sheet != null && sheet.isShowing()) refreshSettingsRows();
+    };
+
+    private void scheduleSleepTimerRedraw(long due, long now) {
+        uiHandler.removeCallbacks(sleepTimerRedraw);
+        long wait = SleepTimer.untilNextChange(due, now);
+        // A little past the change, so the redraw reads the new minute.
+        if (wait >= 0) uiHandler.postDelayed(sleepTimerRedraw, wait + 50);
+    }
+
+    /** The Sleep timer page: Off and the timer choices, the running one
+     *  checked, and the time left under them. OK sets it and goes back to
+     *  the Control Center, where the tile shows the time left. */
+    private SettingsSheet.Page settingsSleepTimerPage() {
+        SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer),
+                getString(R.string.settings_hint_choose), () -> {
+            List<SettingsSheet.Row> rows = new ArrayList<>();
+            int chosen = HomeButtonService.sleepTimerMinutes();
+            long due = HomeButtonService.sleepTimerDueAt();
+            long now = SystemClock.elapsedRealtime();
+            for (int minutes : SleepTimer.CHOICES) {
+                String label = sleepTimerChoiceLabel(minutes);
+                rows.add(new SettingsSheet.Row("timer:" + minutes, label)
+                        .description(minutes == 0 ? getString(R.string.sleep_timer_desc_off)
+                                : getString(R.string.sleep_timer_desc, label))
+                        .value(minutes == chosen ? "✓" : null, SettingsSheet.VALUE_ACCENT)
+                        .onActivate(() -> setSleepTimer(minutes)));
+            }
+            int left = SleepTimer.minutesLeft(due, now);
+            if (left > 0) {
+                rows.add(SettingsSheet.Row.info("left",
+                        getResources().getQuantityString(R.plurals.sleep_timer_left, left, left)));
+                scheduleSleepTimerRedraw(due, now);
+            }
+            return rows;
+        });
+        page.initialKey = "timer:" + HomeButtonService.sleepTimerMinutes();
+        page.iconRes = R.drawable.ic_cc_sleep_timer;
+        return page;
+    }
+
+    private String sleepTimerChoiceLabel(int minutes) {
+        switch (minutes) {
+            case 0:   return getString(R.string.settings_value_off);
+            case 60:  return getString(R.string.sleep_timer_1_hour);
+            case 90:  return getString(R.string.sleep_timer_90_min);
+            case 120: return getString(R.string.sleep_timer_2_hours);
+            default:  return getResources().getQuantityString(R.plurals.sleep_timer_minutes, minutes, minutes);
+        }
+    }
+
+    private void setSleepTimer(int minutes) {
+        if (!HomeButtonService.setSleepTimer(minutes)) {
+            // The service stopped while the page was open.
+            showToast(getString(R.string.toast_sleep_needs_service));
+        }
+        SettingsSheet sheet = settingsSheet;
+        if (sheet != null && "sleep_timer".equals(sheet.pageId())) {
+            sheet.back(ControlCenterLayout.SLEEP_TIMER);
+        }
+        refreshSettingsRows();
+    }
+
+    /** Glass settings (option B, design/settings-ia): one full-screen list of
+     *  Glass's own categories. The big tile shows the focused category's
+     *  icon, and its description lists the settings inside, by the same
+     *  names the pages use. TV settings and the version end the list. */
+    private SettingsSheet.Page settingsRootPage() {
+        SettingsSheet.Page page = new SettingsSheet.Page("root",
+                getString(R.string.settings_title_main), getString(R.string.settings_hint_open), () -> {
+            List<SettingsSheet.Row> rows = new ArrayList<>();
+            int hidden = hiddenAppsSorted().size();
+            int buttons = assignedRemoteButtons().size();
+            rows.add(pageRow("wallpaper", R.string.settings_row_wallpaper_menu,
+                    contents(R.string.settings_row_wallpaper_source, R.string.settings_contents_picture_or_folder,
+                            R.string.settings_row_change_picture, R.string.settings_row_idle_hide),
+                    wallpaperSourceLabel(wallpaperSource()), SettingsSheet.VALUE_LINK,
+                    () -> settingsSheet.push(settingsWallpaperPage()))
+                    .iconRes(R.drawable.ic_cc_wallpaper));
+            rows.add(pageRow("home_screen", R.string.settings_row_home_screen_menu,
+                    contents(R.string.settings_row_home_layout, R.string.settings_row_layout_columns,
+                            R.string.settings_row_wrap_home_row, R.string.settings_row_card_corner,
+                            R.string.settings_row_focus_outline, R.string.settings_row_favorites_background,
+                            R.string.settings_row_custom_icon_background, R.string.settings_row_show_clock),
+                    getString(singleRow ? R.string.settings_home_layout_single
+                            : R.string.settings_home_layout_grid), SettingsSheet.VALUE_LINK,
+                    () -> settingsSheet.push(settingsHomeScreenPage()))
+                    .iconRes(R.drawable.ic_cc_appearance));
+            rows.add(pageRow("apps", R.string.settings_row_apps_menu,
+                    contents(R.string.settings_row_manage_hidden, R.string.settings_row_all_apps_sort),
+                    hidden > 0 ? getResources().getQuantityString(R.plurals.settings_value_hidden, hidden, hidden)
+                            : null, SettingsSheet.VALUE_LINK,
+                    () -> settingsSheet.push(settingsAppsPage()))
+                    .iconRes(R.drawable.ic_cc_grid));
+            rows.add(pageRow("remote", R.string.settings_row_remote_menu,
+                    contents(R.string.settings_row_home_on_home, R.string.settings_row_hold_home,
+                            R.string.settings_row_bar_apps, R.string.settings_section_your_buttons,
+                            R.string.settings_row_shortcuts_any_app),
+                    buttons > 0 ? getResources().getQuantityString(R.plurals.settings_value_buttons, buttons, buttons)
+                            : null, SettingsSheet.VALUE_LINK,
+                    () -> settingsSheet.push(settingsRemotePage()))
+                    .iconRes(R.drawable.ic_btp_remote));
+            rows.add(pageRow("default_home", R.string.settings_row_default_home_menu,
+                    contents(R.string.settings_row_launcher_activate, R.string.settings_row_home_button_menu,
+                            R.string.settings_row_launcher_restore),
+                    defaultHomeValue(), SettingsSheet.VALUE_LINK,
+                    () -> settingsSheet.push(settingsDefaultHomePage()))
+                    .iconRes(R.drawable.ic_cc_home));
+            rows.add(pageRow("backup", R.string.settings_row_backup_menu,
+                    contents(R.string.settings_row_backup, R.string.settings_row_restore),
+                    null, SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsBackupPage()))
+                    .iconRes(R.drawable.ic_cc_backup));
+            rows.add(pageRow("tv_settings", R.string.cc_tv_settings,
+                    getString(R.string.settings_desc_tv_settings), null, SettingsSheet.VALUE_LINK,
+                    () -> {
+                        hideSettingsPanel();
+                        openSystemSettings();
+                    })
+                    .iconRes(R.drawable.ic_btp_settings)
+                    .gapBefore());
+            rows.add(SettingsSheet.Row.info("version",
+                    getString(R.string.settings_info_version, appVersionLabel())));
+            return rows;
+        });
+        page.glyphFollowsFocus = true;
+        page.iconRes = R.drawable.ic_cc_wallpaper;
+        return page;
+    }
+
+    /** A category's description on Glass settings: the names of its
+     *  settings, "Layout · Icons per row · …". */
+    private String contents(int... labelRes) {
+        StringBuilder sb = new StringBuilder();
+        for (int res : labelRes) {
+            if (sb.length() > 0) sb.append(" · ");
+            sb.append(getString(res));
+        }
+        return sb.toString();
+    }
+
+    /** What opens on Home: Glass (the default Home), Glass through the Home
+     *  button service, or Google TV. */
+    private String defaultHomeValue() {
+        if (glassIsDefaultHome()) return getString(R.string.settings_value_default_home_glass);
+        if (homeButtonActive()) return getString(R.string.settings_row_home_button_menu);
+        return getString(R.string.settings_value_default_home_google_tv);
     }
 
     /** TV inputs (HDMI, AV, ...) in launcher order, hidden ones included. */
@@ -8889,10 +9142,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (sheet != null && sheet.isShowing() && "home".equals(sheet.pageId())) sheet.refresh();
     }
 
-    private SettingsSheet.Page settingsAppearancePage() {
-        SettingsSheet.Page page = new SettingsSheet.Page("appearance",
-                getString(R.string.settings_title_appearance), getString(R.string.settings_hint_adjust), () -> {
+    /** Home screen (was Appearance): layout first, then the look under a
+     *  LOOK heading. Focus border and Focus color are one Focus outline
+     *  setting: Off, then each color. */
+    private SettingsSheet.Page settingsHomeScreenPage() {
+        SettingsSheet.Page page = new SettingsSheet.Page("home_screen",
+                getString(R.string.settings_title_home_screen), getString(R.string.settings_hint_adjust), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
+            // tvOS: the first group has no heading, so "Layout" isn't said twice.
             rows.add(new SettingsSheet.Row("home_layout", getString(R.string.settings_row_home_layout))
                     .description(getString(singleRow ? R.string.settings_desc_home_layout_single
                             : R.string.settings_desc_home_layout_grid))
@@ -8903,27 +9160,25 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     .description(getString(R.string.settings_desc_layout_columns))
                     .value(stepper(Integer.toString(layoutColumns)), SettingsSheet.VALUE_ACCENT)
                     .onStep(this::stepLayoutColumns));
+            rows.add(onOffRow("wrap_home_row", R.string.settings_row_wrap_home_row,
+                    R.string.settings_desc_wrap_home_row, wrapHomeRow, this::toggleWrapHomeRow));
+            rows.add(SettingsSheet.Row.section("look", getString(R.string.settings_section_look)));
             rows.add(new SettingsSheet.Row("corner", getString(R.string.settings_row_card_corner))
                     .description(getString(R.string.settings_desc_card_corner))
                     .value(stepper(cardCornerPercent + "%"), SettingsSheet.VALUE_ACCENT)
                     .onStep(this::stepCardCorner));
-            rows.add(onOffRow("focus_border", R.string.settings_row_focus_border,
-                    R.string.settings_desc_focus_border, focusBorderEnabled, this::toggleFocusBorder));
-            rows.add(new SettingsSheet.Row("focus_color", getString(R.string.settings_row_focus_color))
-                    .description(getString(R.string.settings_desc_focus_color))
-                    .value(stepper(LayoutOptions.focusColorName(focusBorderColor)), SettingsSheet.VALUE_ACCENT)
-                    .valueColor(focusBorderColor)
-                    // S2B draws it in the same gray as every value, even
-                    // with Focus border Off (it still steps either way).
-                    .onStep(this::stepFocusColor));
+            rows.add(new SettingsSheet.Row("focus_outline", getString(R.string.settings_row_focus_outline))
+                    .description(getString(R.string.settings_desc_focus_outline))
+                    .value(stepper(focusBorderEnabled ? LayoutOptions.focusColorName(focusBorderColor)
+                                    : getString(R.string.settings_value_off)),
+                            focusBorderEnabled ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_OFF)
+                    .onStep(this::stepFocusOutline));
             rows.add(onOffRow("favorites_background", R.string.settings_row_favorites_background,
                     R.string.settings_desc_favorites_background, favoritesBackground,
                     this::toggleFavoritesBackground));
             rows.add(onOffRow("custom_icon_background", R.string.settings_row_custom_icon_background,
                     R.string.settings_desc_custom_icon_background, customIconBackground,
                     this::toggleCustomIconBackground));
-            rows.add(onOffRow("wrap_home_row", R.string.settings_row_wrap_home_row,
-                    R.string.settings_desc_wrap_home_row, wrapHomeRow, this::toggleWrapHomeRow));
             rows.add(new SettingsSheet.Row("clock", getString(R.string.settings_row_show_clock))
                     .description(getString(R.string.settings_desc_clock))
                     .value(stepper(getString(clockMode == CLOCK_STATUS ? R.string.settings_clock_value_status
@@ -8937,8 +9192,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         page.footer = () -> layoutApplyPending ? getString(R.string.settings_footer_apply_on_close) : null;
         page.iconRes = R.drawable.ic_cc_appearance;
         // Layout changes rebuild the launcher once settings close
-        // (onSheetClosing), so Back returns to the Control Center with the
-        // Appearance row focused, as from every other page.
+        // (onSheetClosing), so Back returns to Glass settings with the
+        // Home screen row focused, as from every other page.
         return page;
     }
 
@@ -8982,9 +9237,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             rows.add(new SettingsSheet.Row("idle", getString(R.string.settings_row_idle_hide))
                     .description(getString(R.string.settings_desc_idle_hide))
-                    .value(stepper(durationLabel(idleHideSec)),
+                    .value(stepper(idleHideSec > 0
+                                    ? getString(R.string.settings_value_after, durationLabel(idleHideSec))
+                                    : getString(R.string.settings_value_off)),
                             idleHideSec > 0 ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_OFF)
-                    .onStep(this::stepIdleHide));
+                    .onStep(this::stepIdleHide)
+                    .gapBefore());
             return rows;
         }).icon(R.drawable.ic_cc_wallpaper);
     }
@@ -9010,23 +9268,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return page;
     }
 
+    /** Apps: hidden apps and the order of all apps. Remote buttons and
+     *  "Home opens all apps" moved to Remote. */
     private SettingsSheet.Page settingsAppsPage() {
         return new SettingsSheet.Page("apps",
                 getString(R.string.settings_title_apps), getString(R.string.settings_hint_open), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int hidden = hiddenAppsSorted().size();
-            int shortcuts = assignedShortcutCount();
             rows.add(pageRow("hidden", R.string.settings_row_manage_hidden,
                     getString(R.string.settings_desc_hidden_apps),
                     hidden > 0 ? Integer.toString(hidden) : getString(R.string.settings_value_none),
                     SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsHiddenAppsPage())));
-            rows.add(pageRow("shortcuts", R.string.settings_row_remote_buttons,
-                    getString(R.string.settings_desc_remote_buttons),
-                    shortcuts > 0 ? Integer.toString(shortcuts) : getString(R.string.settings_value_none),
-                    SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsShortcutsPage())));
-            rows.add(onOffRow("home_opens_all_apps", R.string.settings_row_home_opens_all_apps,
-                    R.string.settings_desc_home_opens_all_apps, homeOpensAllApps,
-                    this::toggleHomeOpensAllApps).dimmed(singleRow));
             rows.add(allAppsSortRow());
             return rows;
         }).icon(R.drawable.ic_cc_grid);
@@ -9052,12 +9304,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return page;
     }
 
-    /** Remote buttons: "Add a button", each button that has an action,
-     *  "Works in any app", and the buttons that keep their jobs. */
-    private SettingsSheet.Page settingsShortcutsPage() {
-        return new SettingsSheet.Page("shortcuts",
-                getString(R.string.settings_title_remote_buttons), getString(R.string.settings_hint_open), () -> {
+    /** Remote: what Home does (on Glass, and held), then your buttons right
+     *  on this page (Add a button, each button with an action, Works in any
+     *  app), then the buttons that keep their jobs. */
+    private SettingsSheet.Page settingsRemotePage() {
+        return new SettingsSheet.Page("remote",
+                getString(R.string.settings_title_remote), getString(R.string.settings_hint_open), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
+            rows.add(SettingsSheet.Row.section("home_button",
+                    getString(R.string.settings_section_home_button)));
+            rows.add(homeOnHomeRow());
+            rows.add(holdHomeRow());
+            rows.add(barAppsRow());
+            rows.add(SettingsSheet.Row.section("your_buttons",
+                    getString(R.string.settings_section_your_buttons)));
             rows.add(new SettingsSheet.Row("add", getString(R.string.remote_button_add))
                     .description(getString(R.string.remote_button_add_desc))
                     .iconRes(R.drawable.ic_btp_add)
@@ -9082,8 +9342,45 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             rows.add(shortcutsAnyAppRow());
             rows.add(SettingsSheet.Row.info("cant_change",
                     getString(R.string.remote_button_cant_change)).gapBefore());
+            // Debug builds only: the key probe (moved here from Default home & backup).
+            SettingsSheet.Row probe = KeyProbe.settingsRow(this);
+            if (probe != null) rows.add(probe);
             return rows;
         }).icon(R.drawable.ic_btp_remote);
+    }
+
+    /** "Home on the home screen": Home on Glass opens all apps, or does
+     *  nothing. Faded with a single row, which has no app grid. */
+    private SettingsSheet.Row homeOnHomeRow() {
+        boolean on = homeOpensAllApps;
+        return new SettingsSheet.Row("home_opens_all_apps", getString(R.string.settings_row_home_on_home))
+                .description(getString(singleRow ? R.string.settings_desc_home_on_home_single
+                        : on ? R.string.settings_desc_home_on_home_all_apps
+                        : R.string.settings_desc_home_on_home_nothing))
+                .value(stepper(getString(on ? R.string.settings_value_all_apps
+                                : R.string.settings_value_nothing)),
+                        on ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_OFF)
+                .dimmed(singleRow)
+                .onStep(direction -> toggleHomeOpensAllApps());
+    }
+
+    /** "Hold Home": the Quick bar (the hold-Home bar) or Android's recent
+     *  apps. It needs the Home button service; without it the row fades and
+     *  OK opens the Home button page. */
+    private SettingsSheet.Row holdHomeRow() {
+        boolean bar = holdHomeOn();
+        SettingsSheet.Row row = new SettingsSheet.Row("hold_home", getString(R.string.settings_row_hold_home))
+                .description(getString(bar ? R.string.settings_desc_hold_home_bar
+                        : R.string.settings_desc_hold_home_recents))
+                .value(stepper(getString(bar ? R.string.settings_value_quick_bar
+                        : R.string.settings_value_android_recents)), SettingsSheet.VALUE_ACCENT)
+                .onStep(direction -> toggleHoldHome());
+        if (!isHomeButtonServiceEnabled()) {
+            row.description(getString(R.string.settings_desc_needs_home_button))
+                    .dimmed(true)
+                    .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
+        }
+        return row;
     }
 
     /** Buttons with an action, by name. An app that isn't in the app list
@@ -9118,6 +9415,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         switch (value) {
             case RemoteButtons.HOME:           return getString(R.string.remote_action_home);
             case RemoteButtons.ALL_APPS:       return getString(R.string.remote_action_all_apps);
+            case RemoteButtons.QUICK_BAR:      return getString(R.string.settings_value_quick_bar);
             case RemoteButtons.CONTROL_CENTER: return getString(R.string.remote_action_control_center);
             case RemoteButtons.INPUTS:         return getString(R.string.cc_inputs);
             case RemoteButtons.SLEEP:          return getString(R.string.panel_sleep);
@@ -9157,6 +9455,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             rows.add(remoteActionRow(keyCode, RemoteButtons.CONTROL_CENTER,
                     R.string.remote_action_control_center, R.drawable.ic_control_center,
                     getString(R.string.remote_desc_control_center, button), bound));
+            // The Quick bar is drawn by the Home button service.
+            SettingsSheet.Row quickBar = remoteActionRow(keyCode, RemoteButtons.QUICK_BAR,
+                    R.string.settings_value_quick_bar, R.drawable.ic_quick_bar,
+                    getString(R.string.remote_desc_quick_bar, button), bound);
+            if (!HomeButtonService.isConnected()) {
+                quickBar.description(getString(R.string.remote_desc_needs_service)).dimmed(true);
+            }
+            rows.add(quickBar);
             List<SettingsSheet.Row> tv = new ArrayList<>();
             if (!tvInputApps().isEmpty()) {
                 tv.add(remoteActionRow(keyCode, RemoteButtons.INPUTS, R.string.cc_inputs,
@@ -9269,7 +9575,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                    : R.string.settings_desc_shortcuts_any_app_off,
                 on, this::toggleShortcutsAnyApp).gapBefore();
         if (!isHomeButtonServiceEnabled()) {
-            row.description(getString(R.string.settings_desc_shortcuts_any_app_needs_service))
+            row.description(getString(R.string.settings_desc_needs_home_button))
                     .dimmed(true)
                     .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
         }
@@ -9292,20 +9598,47 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         refreshSettingsRows();
     }
 
-    private SettingsSheet.Page settingsDevicePage() {
-        return new SettingsSheet.Page("device",
-                getString(R.string.settings_title_device), getString(R.string.settings_hint_open), () -> {
+    /** Default home: the two ways to make Home open Glass side by side (the
+     *  one-time ADB setup and the Home button service), and the way back to
+     *  Google TV Home. Was Default home & backup plus its Default home page. */
+    private SettingsSheet.Page settingsDefaultHomePage() {
+        return new SettingsSheet.Page("default_home",
+                getString(R.string.settings_title_default_home), getString(R.string.settings_hint_open), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean active = !googleTvSetupRunning.get() && googleTvSetupStatus != null
                     && googleTvSetupStatus.state == GoogleTvSetup.State.ACTIVE;
-            rows.add(pageRow("launcher_setup", R.string.settings_row_launcher_setup_menu,
-                    getString(R.string.settings_desc_default_home), googleTvHomeStatusLabel(),
-                    active ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_LINK,
-                    () -> settingsSheet.push(settingsLauncherSetupPage())));
+            rows.add(SettingsSheet.Row.info("status", getString(glassIsDefaultHome()
+                    ? R.string.settings_default_home_status_glass
+                    : homeButtonActive() ? R.string.settings_default_home_status_button
+                    : R.string.settings_default_home_status_google_tv)));
+            rows.add(new SettingsSheet.Row("launcher_activate", getString(R.string.settings_row_launcher_activate))
+                    .description(getString(R.string.settings_desc_launcher_activate))
+                    .value(getString(R.string.settings_value_open, googleTvHomeStatusLabel()),
+                            active ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_LINK)
+                    .onActivate(() -> {
+                        hideSettingsPanel();
+                        showGoogleTvSetupConfirmation(false);
+                    }));
             rows.add(pageRow("home_button", R.string.settings_row_home_button_menu,
                     getString(R.string.settings_desc_home_button), homeButtonStatusLabel(),
                     homeButtonActive() ? SettingsSheet.VALUE_ACCENT : SettingsSheet.VALUE_LINK,
                     () -> settingsSheet.push(settingsHomeButtonPage())));
+            rows.add(new SettingsSheet.Row("launcher_restore", getString(R.string.settings_row_launcher_restore))
+                    .description(getString(R.string.settings_desc_launcher_restore))
+                    .gapBefore()
+                    .onActivate(() -> {
+                        hideSettingsPanel();
+                        showGoogleTvSetupConfirmation(true);
+                    }));
+            return rows;
+        }).icon(R.drawable.ic_cc_home);
+    }
+
+    /** Backup & restore: split from Default home & backup. */
+    private SettingsSheet.Page settingsBackupPage() {
+        return new SettingsSheet.Page("backup",
+                getString(R.string.settings_title_backup), getString(R.string.settings_hint_open), () -> {
+            List<SettingsSheet.Row> rows = new ArrayList<>();
             rows.add(new SettingsSheet.Row("backup", getString(R.string.settings_row_backup))
                     .description(getString(R.string.settings_desc_backup))
                     .onActivate(() -> {
@@ -9318,34 +9651,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         hideSettingsPanel();
                         importSettings();
                     }));
-            // Debug builds only: the key probe.
-            SettingsSheet.Row probe = KeyProbe.settingsRow(this);
-            if (probe != null) rows.add(probe);
-            // The version line, moved here from the Control Center (S1B).
-            rows.add(SettingsSheet.Row.info("version",
-                    getString(R.string.settings_info_version, appVersionLabel())));
             return rows;
-        }).icon(R.drawable.ic_cc_home);
-    }
-
-    private SettingsSheet.Page settingsLauncherSetupPage() {
-        return new SettingsSheet.Page("launcher_setup",
-                getString(R.string.settings_title_launcher_setup), getString(R.string.settings_hint_open), () -> {
-            List<SettingsSheet.Row> rows = new ArrayList<>();
-            rows.add(new SettingsSheet.Row("launcher_activate", getString(R.string.settings_row_launcher_activate))
-                    .description(getString(R.string.settings_desc_launcher_activate))
-                    .onActivate(() -> {
-                        hideSettingsPanel();
-                        showGoogleTvSetupConfirmation(false);
-                    }));
-            rows.add(new SettingsSheet.Row("launcher_restore", getString(R.string.settings_row_launcher_restore))
-                    .description(getString(R.string.settings_desc_launcher_restore))
-                    .onActivate(() -> {
-                        hideSettingsPanel();
-                        showGoogleTvSetupConfirmation(true);
-                    }));
-            return rows;
-        }).icon(R.drawable.ic_cc_home);
+        }).icon(R.drawable.ic_cc_backup);
     }
 
     /** Optional Home-button override (issue #45): a status line, a toggle that
@@ -9388,9 +9695,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                             showTclAutoLaunchSteps();
                         }));
             }
-            rows.add(onOffRow("hold_home", R.string.settings_row_hold_home,
-                    R.string.settings_desc_hold_home, holdHomeOn(), this::toggleHoldHome));
-            rows.add(barAppsRow());
+            // Hold Home and Quick bar apps moved to Remote.
             if (!glassIsHome) {
                 rows.add(SettingsSheet.Row.info("home_button_note_running",
                         getString(R.string.settings_home_button_note_running)));
@@ -9434,7 +9739,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 shortcutsAnyAppActive());
     }
 
-    /** The "Hold Home for Control Center" setting (on by default). The service
+    /** The Hold Home setting, Quick bar (on, the default) or Android recents. The service
      *  reads the same key from the same prefs file. */
     private boolean holdHomeOn() {
         return prefs.getBoolean(HoldHomePanel.KEY_HOLD_HOME, HoldHomePanel.DEFAULT_HOLD_HOME);
@@ -9533,56 +9838,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
-    private String appearanceSummary() {
-        int clock = clockMode == CLOCK_STATUS ? R.string.settings_clock_status
-                : clockMode == CLOCK_FULL ? R.string.settings_clock_full
-                : clockMode == CLOCK_TIME_ONLY ? R.string.settings_clock_time : R.string.settings_clock_off;
-        return getResources().getQuantityString(R.plurals.settings_summary_appearance,
-                layoutColumns, layoutColumns, getString(clock));
-    }
-
-    private String countLabel(int pluralsRes, int noneRes, int count) {
-        if (count <= 0) return getString(noneRes);
-        return getResources().getQuantityString(pluralsRes, count, count);
-    }
-
     private static int parseCount(String text) {
         try {
             return Integer.parseInt(text);
         } catch (NumberFormatException e) {
             return 0;
         }
-    }
-
-    /** Short duration text: Off, 45 sec, 1.5 min, 2 min. */
-    /** durationLabel in words, for TalkBack ("30 seconds", "2 minutes"). */
-    static String spokenDuration(int seconds) {
-        if (seconds <= 0) return "off";
-        if (seconds == 90) return "1.5 minutes";
-        if (seconds >= 60 && seconds % 60 == 0) {
-            int m = seconds / 60;
-            return m + (m == 1 ? " minute" : " minutes");
-        }
-        return seconds + (seconds == 1 ? " second" : " seconds");
-    }
-
-    /** What the Control Center's Wallpaper tile says to TalkBack in place of
-     *  its removed second line: "slideshow every 30 seconds". */
-    private String wallpaperSpoken() {
-        int source = wallpaperSource();
-        String what;
-        if (source == WallpaperModes.SYSTEM) {
-            what = getString(R.string.settings_summary_system_wallpaper);
-        } else if (source == WallpaperModes.SLIDESHOW) {
-            what = slideshowRestart ? getString(R.string.settings_summary_slideshow_restart)
-                    : getString(R.string.settings_summary_slideshow_every,
-                            spokenDuration(slideshowDurationSec));
-        } else {
-            what = getString(R.string.settings_summary_picture);
-        }
-        what = what.toLowerCase(java.util.Locale.getDefault());
-        return idleHideSec > 0
-                ? getString(R.string.cc_spoken_idle, what, spokenDuration(idleHideSec)) : what;
     }
 
     /** "Apple TV, Apple TV, 5 more" (the tile's removed line, spoken). */
@@ -9754,10 +10015,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return out;
     }
 
-    private int assignedShortcutCount() {
-        return assignedRemoteButtons().size();
-    }
-
     /** The round list icon for an app, or null while it loads; it then
      *  arrives through {@link #onIconLoaded}. TV inputs get an input glyph. */
     private Bitmap smallIconFor(AppInfo app) {
@@ -9890,18 +10147,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         refreshSettingsRows();
     }
 
-    private void toggleFocusBorder() {
-        focusBorderEnabled = !focusBorderEnabled;
-        prefs.edit().putBoolean(KEY_FOCUS_BORDER_ENABLED, focusBorderEnabled).apply();
-        updateLayoutApplyPending();
-        refreshSettingsRows();
-    }
-
-    private void stepFocusColor(int direction) {
-        int next = LayoutOptions.stepFocusColor(focusBorderColor, direction);
-        if (next == focusBorderColor) return;
-        focusBorderColor = next;
-        prefs.edit().putInt(KEY_FOCUS_BORDER_COLOR, next).apply();
+    /** Focus outline: one step along Off, White, Cyan, ... Magenta. */
+    private void stepFocusOutline(int direction) {
+        int position = LayoutOptions.stepFocusOutline(focusBorderEnabled, focusBorderColor, direction);
+        focusBorderEnabled = LayoutOptions.focusOutlineEnabled(position);
+        focusBorderColor = LayoutOptions.focusOutlineColor(position, focusBorderColor);
+        prefs.edit()
+                .putBoolean(KEY_FOCUS_BORDER_ENABLED, focusBorderEnabled)
+                .putInt(KEY_FOCUS_BORDER_COLOR, focusBorderColor)
+                .apply();
         updateLayoutApplyPending();
         refreshSettingsRows();
     }
@@ -9981,7 +10235,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 getString(R.string.settings_row_bar_apps))
                 .description(getString(desc))
                 .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
-                .dimmed(!holdHomeOn())
+                .dimmed(!holdHomeOn() || !isHomeButtonServiceEnabled())
                 .onStep(this::stepBarApps);
         return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
     }

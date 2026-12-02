@@ -1,6 +1,8 @@
 package tv.glass.launcher;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -59,5 +61,27 @@ public class LayoutOptionsTest {
         assertEquals("Orange", LayoutOptions.focusColorName(0xFFFF3D00));
         assertEquals("Magenta", LayoutOptions.focusColorName(0xFFE040FB));
         assertEquals("White", LayoutOptions.focusColorName(0xFF123456));
+    }
+
+    @Test public void focusOutlineStepsFromOffThroughEveryColorAndWraps() {
+        // Off, then White first.
+        assertEquals(0, LayoutOptions.focusOutlinePosition(false, 0xFF00E5FF));
+        int next = LayoutOptions.stepFocusOutline(false, 0xFF00E5FF, 1);
+        assertEquals(1, next);
+        assertTrue(LayoutOptions.focusOutlineEnabled(next));
+        assertEquals(0xFFFFFFFF, LayoutOptions.focusOutlineColor(next, 0xFF00E5FF));
+        // White, then Cyan.
+        assertEquals(2, LayoutOptions.stepFocusOutline(true, 0xFFFFFFFF, 1));
+        // Left from Off wraps to the last color, Magenta.
+        int last = LayoutOptions.stepFocusOutline(false, 0xFFFFFFFF, -1);
+        assertEquals(8, last);
+        assertEquals(0xFFE040FB, LayoutOptions.focusOutlineColor(last, 0xFFFFFFFF));
+        // Right from Magenta wraps to Off, which keeps the color the user had.
+        int off = LayoutOptions.stepFocusOutline(true, 0xFFE040FB, 1);
+        assertEquals(0, off);
+        assertFalse(LayoutOptions.focusOutlineEnabled(off));
+        assertEquals(0xFFE040FB, LayoutOptions.focusOutlineColor(off, 0xFFE040FB));
+        // Left from White goes to Off.
+        assertEquals(0, LayoutOptions.stepFocusOutline(true, 0xFFFFFFFF, -1));
     }
 }

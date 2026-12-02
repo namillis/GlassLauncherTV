@@ -62,7 +62,8 @@
     <string name="remote_desc_none">%1$s does nothing</string>
     <!-- "Netflix button opens Nuvio". -->
     <string name="remote_desc_opens">%1$s opens %2$s</string>
-    <string name="remote_desc_control_center">%1$s shows your apps and quick buttons, like holding Home</string>
+    <string name="remote_desc_control_center">%1$s opens the Control Center: Wi-Fi, Bluetooth, sleep and settings</string>
+    <string name="remote_desc_quick_bar">%1$s shows your apps and quick buttons, like holding Home</string>
     <string name="remote_desc_sleep">%1$s puts the TV to sleep</string>
     <string name="remote_desc_needs_service">Needs the Home button</string>
     <!-- A button's row on Remote buttons. -->
@@ -72,104 +73,110 @@
     <string name="toast_sleep_needs_service">Sleep needs the Home button</string>
 
     <!-- Settings sheet. Every row has a label and a one-line description;
-         values show < > when Left/Right change them and › when OK opens a page. -->
-    <string name="settings_row_manage_hidden">Hidden apps</string>
-    <string name="settings_row_remote_buttons">Remote buttons</string>
-    <string name="settings_row_appearance_menu">Appearance</string>
-    <string name="settings_row_apps_menu">Apps &amp; shortcuts</string>
-    <string name="settings_row_device_menu">Default home &amp; backup</string>
-    <string name="settings_title_main">Settings</string>
-    <string name="settings_title_appearance">Appearance</string>
-    <string name="settings_title_wallpaper">Wallpaper &amp; idle</string>
-    <string name="settings_title_apps">Apps &amp; shortcuts</string>
-    <string name="settings_title_device">Default home &amp; backup</string>
-    <string name="settings_title_launcher_setup">Default home</string>
+         values show < > when Left/Right change them and › when OK opens a page.
+         Structure (design/settings-ia): the Control Center, then Glass
+         settings with Wallpaper, Home screen, Apps, Remote, Default home and
+         Backup & restore. -->
+    <string name="settings_title_cc">Control Center</string>
+    <string name="settings_title_main">Glass settings</string>
+    <string name="settings_row_wallpaper_menu">Wallpaper</string>
+    <string name="settings_row_home_screen_menu">Home screen</string>
+    <string name="settings_row_apps_menu">Apps</string>
+    <string name="settings_row_remote_menu">Remote</string>
+    <string name="settings_row_default_home_menu">Default home</string>
+    <string name="settings_row_backup_menu">Backup &amp; restore</string>
+    <string name="settings_desc_tv_settings">Network, picture, sound, accounts and more, in Android\'s settings</string>
+    <!-- A category's contents on Glass settings, between other row names. -->
+    <string name="settings_contents_picture_or_folder">Picture or folder</string>
+    <plurals name="settings_value_hidden">
+        <item quantity="one">%1$d hidden</item>
+        <item quantity="other">%1$d hidden</item>
+    </plurals>
+    <plurals name="settings_value_buttons">
+        <item quantity="one">%1$d button</item>
+        <item quantity="other">%1$d buttons</item>
+    </plurals>
+    <string name="settings_value_default_home_glass">Glass</string>
+    <string name="settings_value_default_home_google_tv">Google TV</string>
+    <string name="settings_title_wallpaper">Wallpaper</string>
+    <string name="settings_title_home_screen">Home screen</string>
+    <string name="settings_title_apps">Apps</string>
+    <string name="settings_title_remote">Remote</string>
+    <string name="settings_title_default_home">Default home</string>
+    <string name="settings_title_backup">Backup &amp; restore</string>
     <string name="settings_title_folders">Slideshow folder</string>
     <string name="settings_title_hidden">Hidden apps</string>
-    <string name="settings_title_remote_buttons">Remote buttons</string>
-    <plurals name="settings_summary_appearance">
-        <item quantity="one">%1$d icon per row · %2$s</item>
-        <item quantity="other">%1$d icons per row · %2$s</item>
-    </plurals>
-    <string name="settings_summary_system_wallpaper">System wallpaper</string>
-    <string name="settings_summary_picture">Picture</string>
-    <string name="settings_summary_slideshow_every">Slideshow every %1$s</string>
-    <string name="settings_summary_slideshow_restart">Slideshow, new picture each restart</string>
-    <string name="settings_summary_apps">%1$s · %2$s</string>
-    <string name="settings_summary_device">Default home %1$s · backup and restore</string>
-    <plurals name="settings_count_hidden">
-        <item quantity="one">%1$d hidden app</item>
-        <item quantity="other">%1$d hidden apps</item>
-    </plurals>
-    <string name="settings_count_hidden_none">No hidden apps</string>
-    <plurals name="settings_count_shortcuts">
-        <item quantity="one">%1$d remote button</item>
-        <item quantity="other">%1$d remote buttons</item>
-    </plurals>
-    <string name="settings_count_shortcuts_none">no remote buttons</string>
+    <string name="settings_row_manage_hidden">Hidden apps</string>
+    <string name="settings_section_look">Look</string>
+    <string name="settings_section_home_button">Home button</string>
+    <string name="settings_section_your_buttons">Your buttons</string>
     <plurals name="settings_count_photos">
         <item quantity="one">%1$d photo</item>
         <item quantity="other">%1$d photos</item>
     </plurals>
-    <string name="settings_clock_status">Status bar clock</string>
-    <string name="settings_clock_value_status">Status bar</string>
-    <string name="settings_clock_full">Full clock</string>
-    <string name="settings_clock_time">Time only</string>
-    <string name="settings_clock_off">Clock off</string>
-    <string name="settings_clock_value_full">Date and time</string>
-    <string name="settings_clock_value_time">Time only</string>
+    <string name="settings_clock_value_status">Small</string>
+    <string name="settings_clock_value_full">Large with date</string>
+    <string name="settings_clock_value_time">Large</string>
     <string name="settings_row_layout_columns">Icons per row</string>
     <string name="settings_row_card_corner">Icon roundness</string>
-    <string name="settings_row_focus_border">Focus border</string>
-    <string name="settings_row_focus_color">Focus color</string>
-    <string name="settings_row_home_layout">Home layout</string>
+    <string name="settings_row_focus_outline">Focus outline</string>
+    <string name="settings_row_home_layout">Layout</string>
     <string name="settings_home_layout_grid">Row and grid</string>
     <string name="settings_home_layout_single">Single row</string>
-    <string name="settings_row_favorites_background">Favorites background</string>
+    <string name="settings_row_favorites_background">Favorites bar</string>
     <string name="settings_row_wrap_home_row">Wrap around</string>
     <string name="settings_row_custom_icon_background">Custom icon background</string>
-    <string name="settings_row_home_opens_all_apps">Home opens all apps</string>
     <string name="settings_row_show_clock">Clock</string>
     <string name="settings_row_wallpaper_source">Source</string>
     <string name="settings_row_picture">Picture</string>
     <string name="settings_row_slideshow_folder">Folder</string>
     <string name="settings_row_change_picture">Change picture</string>
-    <string name="settings_row_idle_hide">Hide UI when idle</string>
+    <string name="settings_row_idle_hide">Hide apps when idle</string>
     <string name="settings_row_shortcut_button">%1$s button</string>
     <string name="settings_row_backup">Back up settings</string>
     <string name="settings_row_restore">Restore settings</string>
-    <string name="settings_row_launcher_setup_menu">Default home</string>
-    <string name="settings_row_launcher_activate">Use Glass Launcher as Home</string>
+    <string name="settings_row_launcher_activate">Set up as Home</string>
     <string name="settings_row_launcher_restore">Restore Google TV Home</string>
     <string name="settings_desc_layout_columns">Apps in each row of the home screen and grid</string>
     <string name="settings_desc_card_corner">How rounded the app tiles are</string>
-    <string name="settings_desc_focus_border">Outline around the selected app</string>
-    <string name="settings_desc_focus_color">Color of the focus outline</string>
-    <string name="settings_desc_home_layout_grid">Favorites row, with all apps one press down</string>
-    <string name="settings_desc_home_layout_single">Every app on one row, no app grid</string>
+    <string name="settings_desc_focus_outline">Outline around the selected app. Off, or pick its color</string>
+    <string name="settings_desc_home_layout_grid">Favorites on top, all apps one press down</string>
+    <string name="settings_desc_home_layout_single">Every app on one row, no grid</string>
     <string name="settings_desc_favorites_background">Glass bar behind the favorites row</string>
-    <string name="settings_desc_home_opens_all_apps">Press Home on the home screen to open the app grid</string>
-    <string name="settings_desc_custom_icon_background">Dark tile behind custom icons with transparency</string>
-    <string name="settings_desc_wrap_home_row">Jump from the end of the home row back to the start</string>
-    <string name="settings_desc_clock">In the status bar, or large in the top corner</string>
+    <string name="settings_desc_custom_icon_background">Dark tile behind custom icons that have see-through parts</string>
+    <string name="settings_desc_wrap_home_row">Right on the last app goes back to the first</string>
+    <string name="settings_desc_clock">Small in the status bar, or large in the top corner</string>
     <string name="settings_desc_source_picture">One image you choose</string>
     <string name="settings_desc_source_slideshow">Photos from a folder on this TV</string>
     <string name="settings_desc_source_system">Set by Android or a wallpaper app, including live wallpapers</string>
     <string name="settings_desc_picture">The image shown behind the launcher</string>
     <string name="settings_desc_slideshow_folder">Where the photos come from, subfolders included</string>
     <string name="settings_desc_change_picture">On a timer, or at each restart</string>
-    <string name="settings_desc_idle_hide">Show only the wallpaper and clock after a while</string>
-    <string name="settings_desc_hidden_apps">Apps hidden from the home screen and grid</string>
-    <string name="settings_desc_remote_buttons">Give any remote button an app or a Glass action</string>
+    <string name="settings_desc_idle_hide">After a while with no remote presses, show only the wallpaper and clock</string>
+    <string name="settings_desc_hidden_apps">Apps hidden from the home screen and grid. Open or unhide them here</string>
+    <!-- Remote page: what Home does. -->
+    <string name="settings_row_home_on_home">Home on the home screen</string>
+    <string name="settings_desc_home_on_home_all_apps">Pressing Home on Glass opens all apps</string>
+    <string name="settings_desc_home_on_home_nothing">Pressing Home on Glass stays on the home row</string>
+    <string name="settings_desc_home_on_home_single">A single row has no app grid to open</string>
+    <string name="settings_value_all_apps">All apps</string>
+    <string name="settings_value_nothing">Nothing</string>
+    <string name="settings_desc_hold_home_bar">Shows your apps and quick buttons over any app</string>
+    <string name="settings_desc_hold_home_recents">Shows Android\'s recent apps</string>
+    <string name="settings_value_quick_bar">Quick bar</string>
+    <string name="settings_value_android_recents">Android recents</string>
+    <string name="settings_desc_needs_home_button">Needs the Home button. OK opens its page</string>
     <string name="settings_row_shortcuts_any_app">Works in any app</string>
     <string name="settings_desc_shortcuts_any_app_on">Your buttons do their new jobs over other apps too. Other buttons still reach the app</string>
     <string name="settings_desc_shortcuts_any_app_off">Your buttons do their new jobs only on Glass</string>
-    <string name="settings_desc_shortcuts_any_app_needs_service">Needs the Home button. OK opens its page</string>
-    <string name="settings_desc_default_home">Replace Google TV Home with Glass Launcher</string>
     <string name="settings_desc_backup">Save settings and custom icons to a .zip file</string>
     <string name="settings_desc_restore">Load a .zip backup, or a .txt from an older version</string>
-    <string name="settings_desc_launcher_activate">One-time setup with network debugging</string>
-    <string name="settings_desc_launcher_restore">Turn Google TV Home back on</string>
+    <!-- Default home page. -->
+    <string name="settings_default_home_status_glass">Glass is the default Home.</string>
+    <string name="settings_default_home_status_button">Glass opens with the Home button. Google TV Home still runs.</string>
+    <string name="settings_default_home_status_google_tv">Google TV Home opens when you press Home.</string>
+    <string name="settings_desc_launcher_activate">One-time setup with network debugging. Replaces Google TV Home and frees its memory</string>
+    <string name="settings_desc_launcher_restore">Turn Google TV Home back on. Android may ask which Home to use</string>
     <string name="settings_source_picture">Picture</string>
     <string name="settings_source_slideshow">Slideshow</string>
     <string name="settings_source_system">System</string>
@@ -181,6 +188,8 @@
     <string name="settings_value_folder_unnamed">Chosen</string>
     <string name="settings_value_each_restart">Each restart</string>
     <string name="settings_value_every">Every %1$s</string>
+    <!-- Hide apps when idle: "After 1 min". -->
+    <string name="settings_value_after">After %1$s</string>
     <string name="settings_value_open">%1$s  ›</string>
     <string name="settings_hint_grid">↑↓←→ Move  ·  OK Open  ·  Back</string>
     <string name="settings_hint_open">↑↓ Move  ·  OK Open  ·  Back</string>
@@ -212,7 +221,7 @@
     <!-- Optional Home-button override (accessibility service, issue #45):
          opens Glass with the remote's Home key on Google TV without ADB. -->
     <string name="settings_row_home_button_menu">Home button</string>
-    <string name="settings_desc_home_button">Open Glass with the Home key, no ADB</string>
+    <string name="settings_desc_home_button">No setup: catches the Home button instead. Also needed for Hold Home, Sleep and buttons in other apps</string>
     <string name="settings_title_home_button">Home button</string>
     <string name="settings_home_button_status">Status: %1$s</string>
     <string name="settings_row_home_button_on">Turn on Home button</string>
@@ -227,10 +236,9 @@
     <string name="tcl_auto_launch_title">Allow Auto Launch</string>
     <string name="tcl_auto_launch_message">TCL TVs only let Android restart the Home button if Glass may launch on its own. Without that, the Home button stops after Glass updates or when the TV runs low on memory.\n\nOn the next screen, set Auto manager to Closed, then allow %1$s.</string>
     <string name="toast_no_tcl_settings">Cannot open TCL\'s Auto Launch settings</string>
-    <string name="settings_home_button_already_home">Glass is already the default Home. The service is only needed to hold Home for Control Center.</string>
-    <string name="settings_row_hold_home">Hold Home for Control Center</string>
-    <string name="settings_desc_hold_home">Your apps and quick buttons over any app</string>
-    <string name="settings_row_bar_apps">Hold-Home apps</string>
+    <string name="settings_home_button_already_home">Glass is already the default Home. The service is only needed for Hold Home, Sleep and buttons in other apps.</string>
+    <string name="settings_row_hold_home">Hold Home</string>
+    <string name="settings_row_bar_apps">Quick bar apps</string>
     <string name="settings_desc_bar_apps_recent">The apps you opened last</string>
     <string name="settings_desc_bar_apps_favorites">Your home-row favorites</string>
     <string name="settings_desc_bar_apps_most_used">The apps you used most in the last 30 days</string>
@@ -259,11 +267,11 @@
     <string name="a11y_home_button_summary">Open Glass with the Home key (no ADB)</string>
     <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, the remote buttons you gave new jobs (in any app only if set to work there), and the button pressed on \"Add a button\" — never screen content or your activity in other apps.</string>
 
-    <!-- Hold-Home Control Center (HoldHomePanel): button names shown above
-         the selected button. -->
+    <!-- Quick bar (HoldHomePanel, the hold-Home bar): button names shown
+         above the selected button. -->
     <string name="panel_home">Home</string>
     <string name="panel_sleep">Sleep</string>
-    <string name="panel_settings">Settings</string>
+    <string name="panel_control_center">Control Center</string>
     <!-- A button name and its state, e.g. "Bluetooth · On". -->
     <string name="panel_label_state">%1$s · %2$s</string>
 
@@ -278,24 +286,49 @@
     <!-- Toasts -->
     <string name="toast_no_network_settings">Cannot open network settings</string>
     <string name="toast_no_bluetooth_settings">Cannot open Bluetooth settings</string>
-    <!-- Control Center: first page of the settings sheet. -->
+    <!-- Control Center: first page of the settings sheet (option A). -->
     <string name="cc_wifi">Wi-Fi</string>
     <string name="cc_ethernet">Ethernet</string>
     <string name="cc_connected">Connected</string>
     <string name="cc_not_connected">Not connected</string>
     <string name="cc_bt_audio_connected">Audio connected</string>
     <string name="cc_inputs">Inputs</string>
-    <string name="cc_wallpaper">Wallpaper</string>
+    <string name="cc_picture">Picture</string>
+    <string name="cc_screensaver">Screensaver</string>
+    <!-- Sleep timer: the Control Center tile and its page. The timer runs in
+         the Home button service. -->
+    <string name="cc_sleep_timer">Sleep timer</string>
+    <!-- Tile line while the timer runs, e.g. "38 min left". -->
+    <string name="cc_sleep_timer_left">%1$d min left</string>
+    <!-- Tile line while the Home button service is off; the tile is faded,
+         and OK says it needs the Home button and opens that page. -->
+    <string name="cc_needs_home_button">Needs setup</string>
+    <plurals name="sleep_timer_left">
+        <item quantity="one">%1$d minute left</item>
+        <item quantity="other">%1$d minutes left</item>
+    </plurals>
+    <plurals name="sleep_timer_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+    <string name="sleep_timer_1_hour">1 hour</string>
+    <string name="sleep_timer_90_min">1.5 hours</string>
+    <string name="sleep_timer_2_hours">2 hours</string>
+    <string name="sleep_timer_desc_off">No timer. The TV stays on</string>
+    <!-- %1$s: one of the choices above, e.g. "45 minutes". -->
+    <string name="sleep_timer_desc">The TV goes to sleep in %1$s</string>
     <!-- TalkBack only (M2): the Control Center line that is no longer drawn. -->
     <plurals name="cc_spoken_more">
         <item quantity="one">%1$d more</item>
         <item quantity="other">%1$d more</item>
     </plurals>
-    <string name="cc_spoken_idle">%1$s, hide when idle after %2$s</string>
-    <string name="cc_hidden_apps">Hidden apps</string>
-    <string name="cc_all_apps">All apps</string>
+    <!-- Glass's own settings and Android's, side by side: the Glass row
+         shows the Glass app icon, the TV row Android's gear. -->
+    <string name="cc_glass_settings">Glass settings</string>
+    <string name="cc_tv_settings">TV settings</string>
     <string name="cc_accessibility">Accessibility</string>
-    <string name="cc_system_settings">System settings</string>
+    <string name="toast_no_picture_settings">Can\'t open the TV\'s picture settings</string>
+    <string name="toast_no_screensaver">Can\'t start the screensaver</string>
 
     <string name="bt_title">Bluetooth</string>
     <string name="bt_section_my_devices">My devices</string>

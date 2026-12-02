@@ -27,7 +27,7 @@ import android.view.accessibility.AccessibilityEvent;
  * service is the no-ADB alternative: it filters the Home key and brings Glass
  * to the front, and as a fallback it reclaims the foreground when a stock
  * launcher window appears on boot, on wake, or from a HOME intent. Holding
- * Home opens the hold-Home Control Center ({@link HoldHomePanel}) over the
+ * Home opens the Quick bar ({@link HoldHomePanel}) over the
  * current app, with or without the ADB setup.
  *
  * <p>Design notes, all load-bearing:
@@ -91,7 +91,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
      *  launcher window appears, after each Home press the service handles, and
      *  when {@link #refreshIfRunning()} is called; never inside a key callback. */
     private volatile boolean glassIsHome = false;
-    /** The "Hold Home for Control Center" setting, read with the default Home. */
+    /** The Hold Home setting (Quick bar or Android recents), read with the default Home. */
     private volatile boolean holdPanelOn = HoldHomePanel.DEFAULT_HOLD_HOME;
     /** True while key filtering is paused after a volume change. */
     private volatile boolean filteringPaused = false;
@@ -134,6 +134,31 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         @Override public void run() {
             filteringPaused = false;
             updateKeyFiltering();
+        }
+    };
+
+    /** The Sleep timer ({@link SleepTimer}): when it is due, in
+     *  {@code SystemClock.elapsedRealtime()}, and the choice it was set to;
+     *  0 for both when off. Static so the Control Center can read them, and
+     *  written on the main thread. The timer lives only while the service is
+     *  connected. */
+    private static volatile long sleepDueAt = 0L;
+    private static volatile int sleepMinutes = 0;
+
+    private final Runnable sleepTimerDue = new Runnable() {
+        @Override public void run() {
+            clearSleepTimer();
+            sleep();
+        }
+    };
+
+    /** The screen went off some other way (the power button, the TV's own
+     *  timer): the Sleep timer is no longer needed, so it is cleared and
+     *  doesn't fire after the TV wakes. */
+    private final BroadcastReceiver screenOffReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            handler.removeCallbacks(sleepTimerDue);
+            clearSleepTimer();
         }
     };
 
@@ -188,6 +213,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             barApps = new BarAppSource(this);
             HoldHomePanel.setFallback(barApps);
             registerVolumeReceiver();
+            registerScreenOffReceiver();
             refreshGlassIsHome();
             updateKeyFiltering();
         } catch (Throwable t) {
@@ -436,8 +462,11 @@ public final class HomeButtonService extends AccessibilityService implements Hol
             case RemoteButtons.ALL_APPS:
                 bringGlassForward(HoldHomePanel.OPEN_ALL_APPS);
                 break;
-            case RemoteButtons.CONTROL_CENTER:
+            case RemoteButtons.QUICK_BAR:
                 showPanelNow();
+                break;
+            case RemoteButtons.CONTROL_CENTER:
+                bringGlassForward(HoldHomePanel.OPEN_CONTROL_CENTER);
                 break;
             case RemoteButtons.INPUTS:
                 bringGlassForward(HoldHomePanel.OPEN_INPUTS);
@@ -452,7 +481,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         return true;
     }
 
-    /** The hold-Home panel (Control Center), now. */
+    /** The Quick bar (the hold-Home bar), now. */
     private void showPanelNow() {
         lastLongPressTime = SystemClock.uptimeMillis();
         HoldHomePanel p = panel;
@@ -482,7 +511,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
 
     /** The hold-Home panel for a remote button pressed over Glass. False
      *  when the service isn't running. */
-    static boolean showControlCenterIfRunning() {
+    static boolean showQuickBarIfRunning() {
         HomeButtonService service = running;
         if (service == null) return false;
         service.handler.post(service::showPanelNow);
@@ -496,6 +525,41 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         if (service == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
         service.handler.post(service::sleep);
         return true;
+    }
+
+    /** Start the Sleep timer for one of {@link SleepTimer#CHOICES}, or turn
+     *  it off with 0. Main thread. False when the service isn't running or
+     *  Android is older than 9 (no sleep action), and then nothing changes. */
+    static boolean setSleepTimer(int minutes) {
+        HomeButtonService service = running;
+        if (service == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false;
+        int choice = SleepTimer.checkedChoice(minutes);
+        service.handler.removeCallbacks(service.sleepTimerDue);
+        if (choice == 0) {
+            clearSleepTimer();
+            return true;
+        }
+        sleepMinutes = choice;
+        sleepDueAt = SleepTimer.dueAt(choice, SystemClock.elapsedRealtime());
+        // Handler time stops in deep sleep, but the TV stays awake while the
+        // screen is on, and the screen-off receiver clears the timer.
+        service.handler.postDelayed(service.sleepTimerDue, choice * 60_000L);
+        return true;
+    }
+
+    /** When the Sleep timer is due ({@code elapsedRealtime}), or 0 when off. */
+    static long sleepTimerDueAt() {
+        return running != null ? sleepDueAt : 0L;
+    }
+
+    /** The choice the running Sleep timer was set to, or 0 when off. */
+    static int sleepTimerMinutes() {
+        return running != null && sleepDueAt > 0L ? sleepMinutes : 0;
+    }
+
+    private static void clearSleepTimer() {
+        sleepDueAt = 0L;
+        sleepMinutes = 0;
     }
 
     /** Remote buttons need every key: "Add a button" is open, or a button has
@@ -578,8 +642,21 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         }
     }
 
+    private void registerScreenOffReceiver() {
+        try {
+            // A protected system broadcast: no export flag needed.
+            registerReceiver(screenOffReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF));
+        } catch (Throwable t) {
+            Log.w(TAG, "registerScreenOffReceiver", t);
+        }
+    }
+
     private void cleanup() {
-        if (running == this) running = null;
+        if (running == this) {
+            running = null;
+            clearSleepTimer();
+        }
+        handler.removeCallbacks(sleepTimerDue);
         try {
             HoldHomePanel p = panel;
             if (p != null) p.hideNow();
@@ -598,6 +675,11 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         }
         try {
             unregisterReceiver(volumeReceiver);
+        } catch (Throwable ignored) {
+            // not registered yet, or already removed
+        }
+        try {
+            unregisterReceiver(screenOffReceiver);
         } catch (Throwable ignored) {
             // not registered yet, or already removed
         }

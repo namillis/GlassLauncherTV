@@ -186,37 +186,47 @@ public class LauncherCustomizationTest {
                 assertControlCenter(activity);
                 // S1B: no key hints and no version line on the Control Center.
                 assertNull(sheet.hintText());
-                assertTrue(sheet.titleText().toString().contains("Settings"));
+                assertTrue(sheet.titleText().toString().contains("Control Center"));
                 assertNull(sheet.footerText());
 
+                // Glass settings: Glass's categories, then TV settings and the version.
+                assertTrue(sheet.activateKey("glass_settings"));
+                assertSheetPage(activity, "root", "wallpaper", "home_screen", "apps", "remote",
+                        "default_home", "backup", "tv_settings", "version");
+                assertTrue(sheet.titleText().toString().contains("Glass settings"));
+
                 assertTrue(sheet.activateKey("apps"));
-                assertSheetPage(activity, "apps", "hidden", "shortcuts", "home_opens_all_apps");
-                assertTrue(sheet.titleText().toString().contains("Apps & shortcuts"));
+                assertSheetPage(activity, "apps", "hidden", "all_apps_sort");
                 assertTrue(sheet.handleKey(KeyEvent.KEYCODE_BACK));
-                assertControlCenter(activity);
+                assertEquals("root", sheet.pageId());
                 assertEquals("apps", sheet.selectedKey());
 
-                assertTrue(sheet.activateKey("device"));
-                // S1B: the version line is an info row at the end of this page.
-                assertSheetPage(activity, "device", "launcher_setup", "backup", "restore", "version");
-                assertTrue(sheet.activateKey("launcher_setup"));
-                assertSheetPage(activity, "launcher_setup", "launcher_activate", "launcher_restore");
+                assertTrue(sheet.activateKey("default_home"));
+                assertSheetPage(activity, "default_home", "status", "launcher_activate",
+                        "home_button", "launcher_restore");
+                assertTrue(sheet.activateKey("home_button"));
+                assertEquals("home_button", sheet.pageId());
                 sheet.handleKey(KeyEvent.KEYCODE_BACK);
-                assertEquals("device", sheet.pageId());
-                assertEquals("launcher_setup", sheet.selectedKey());
+                assertEquals("default_home", sheet.pageId());
+                assertEquals("home_button", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_BACK);
-                assertEquals("home", sheet.pageId());
-                assertEquals("device", sheet.selectedKey());
+                assertEquals("root", sheet.pageId());
+                assertEquals("default_home", sheet.selectedKey());
+                sheet.handleKey(KeyEvent.KEYCODE_BACK);
+                assertControlCenter(activity);
+                assertEquals("glass_settings", sheet.selectedKey());
 
-                // DOWN from the last list row lands on the middle button,
+                // DOWN from the last list row lands on a round button,
                 // RIGHT walks the button row, and DOWN wraps to the first
                 // tile line on the column nearest the right-hand button.
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
+                assertEquals("tv_settings", sheet.selectedKey());
+                sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
                 String button = sheet.selectedKey();
-                assertTrue(button, button.equals("accessibility") || button.equals("all_apps"));
+                assertTrue(button, button.equals("sleep") || button.equals("accessibility"));
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_RIGHT);
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_RIGHT);
-                assertEquals("system", sheet.selectedKey());
+                assertEquals("accessibility", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
                 assertEquals(sheet.rowKey(1), sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
@@ -232,15 +242,21 @@ public class LauncherCustomizationTest {
     }
 
     /** The Control Center's tiles depend on the device (Bluetooth radio, TV
-     *  inputs), so check what is always there, in order. */
+     *  inputs, picture menu), so check what is always there, in order. All
+     *  apps, Hidden apps, Wallpaper and the Glass pages are not here any more. */
     private static void assertControlCenter(LauncherActivity activity) {
         SettingsSheet sheet = sheet(activity);
         assertTrue("settings sheet is open", sheet.isShowing());
         assertEquals("home", sheet.pageId());
         assertEquals("network", sheet.rowKey(0));
+        for (String gone : new String[]{ "all_apps", "hidden", "wallpaper", "appearance", "system" }) {
+            assertEquals(gone, -1, sheet.indexOfKey(gone));
+        }
+        boolean sleep = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P;
         int last = -1;
-        for (String key : new String[]{ "wallpaper", "appearance", "apps", "device",
-                "accessibility", "system" }) {
+        for (String key : sleep
+                ? new String[]{ "sleep_timer", "glass_settings", "tv_settings", "sleep", "accessibility" }
+                : new String[]{ "glass_settings", "tv_settings", "accessibility" }) {
             int index = sheet.indexOfKey(key);
             assertTrue(key + " after row " + last, index > last);
             last = index;
@@ -296,14 +312,15 @@ public class LauncherCustomizationTest {
             scenario.onActivity(activity -> {
                 invoke(activity, "showSettingsPanel");
                 SettingsSheet sheet = sheet(activity);
-                assertTrue(sheet.activateKey("appearance"));
-                assertSheetPage(activity, "appearance", "home_layout", "columns", "corner",
-                        "focus_border", "focus_color", "favorites_background",
-                        "custom_icon_background", "wrap_home_row", "clock");
-                assertNull(sheet.hintText());
+                assertTrue(sheet.activateKey("glass_settings"));
+                assertTrue(sheet.activateKey("home_screen"));
+                assertSheetPage(activity, "home_screen", "home_layout", "columns", "wrap_home_row",
+                        "look", "corner", "focus_outline", "favorites_background",
+                        "custom_icon_background", "clock");
                 assertEquals(activity.getString(R.string.settings_row_home_layout),
                         sheet.rowLabel(0).toString());
                 assertEquals("< 6 >", sheetValue(activity, "columns"));
+                assertEquals("< White >", sheetValue(activity, "focus_outline"));
                 assertEquals(null, sheet.footerText());
 
                 assertEquals("home_layout", sheet.selectedKey());
@@ -311,30 +328,44 @@ public class LauncherCustomizationTest {
                 assertEquals("columns", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
+                assertEquals("wrap_home_row", sheet.selectedKey());
+                // DOWN steps over the LOOK heading.
+                sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
+                assertEquals("corner", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
-                sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
-                sheet.handleKey(KeyEvent.KEYCODE_DPAD_DOWN);
+                assertEquals("focus_outline", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_DPAD_RIGHT);
 
                 assertEquals("< 5 >", sheetValue(activity, "columns"));
                 assertEquals("< 18% >", sheetValue(activity, "corner"));
-                assertEquals("< Off >", sheetValue(activity, "focus_border"));
-                assertEquals("< Cyan >", sheetValue(activity, "focus_color"));
+                assertEquals("< Cyan >", sheetValue(activity, "focus_outline"));
                 assertEquals(5, preferences.getInt(columnsKey, -1));
                 assertEquals(18, preferences.getInt(cornerKey, -1));
-                assertEquals(false, preferences.getBoolean(borderKey, true));
+                assertEquals(true, preferences.getBoolean(borderKey, false));
                 assertEquals(0xFF00E5FF, preferences.getInt(colorKey, 0));
                 assertTrue((Boolean) field(activity, "layoutApplyPending"));
                 assertEquals(activity.getString(R.string.settings_footer_apply_on_close),
                         sheet.footerText().toString());
 
-                // Back returns to the Control Center on the Appearance row;
-                // closing settings then applies the pending layout changes.
+                // Focus outline: Left past White is Off, which keeps the
+                // color (the same two settings as Focus border and color).
+                sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
+                sheet.handleKey(KeyEvent.KEYCODE_DPAD_LEFT);
+                assertEquals("< Off >", sheetValue(activity, "focus_outline"));
+                assertEquals(false, preferences.getBoolean(borderKey, true));
+                assertEquals(LayoutOptions.DEFAULT_FOCUS_COLOR, preferences.getInt(colorKey, 0));
+
+                // Back returns to Glass settings on the Home screen row, then
+                // the Control Center; closing settings then applies the
+                // pending layout changes.
                 sheet.handleKey(KeyEvent.KEYCODE_BACK);
                 assertTrue(sheet.isShowing());
+                assertEquals("root", sheet.pageId());
+                assertEquals("home_screen", sheet.selectedKey());
+                sheet.handleKey(KeyEvent.KEYCODE_BACK);
                 assertEquals("home", sheet.pageId());
-                assertEquals("appearance", sheet.selectedKey());
+                assertEquals("glass_settings", sheet.selectedKey());
                 sheet.handleKey(KeyEvent.KEYCODE_BACK);
                 assertFalse(sheet.isShowing());
             });
@@ -731,7 +762,8 @@ public class LauncherCustomizationTest {
                 scenario.onActivity(activity -> {
                     invoke(activity, "showSettingsPanel");
                     SettingsSheet sheet = sheet(activity);
-                    assertTrue(sheet.activateKey("appearance"));
+                    assertTrue(sheet.activateKey("glass_settings"));
+                    assertTrue(sheet.activateKey("home_screen"));
                     assertEquals(activity.getString(R.string.settings_row_favorites_background),
                             sheet.rowLabel(sheet.indexOfKey("favorites_background")).toString());
                     assertEquals("< On >", sheetValue(activity, "favorites_background"));
@@ -765,7 +797,8 @@ public class LauncherCustomizationTest {
                 scenario.onActivity(activity -> {
                     invoke(activity, "showSettingsPanel");
                     SettingsSheet sheet = sheet(activity);
-                    assertTrue(sheet.activateKey("appearance"));
+                    assertTrue(sheet.activateKey("glass_settings"));
+                    assertTrue(sheet.activateKey("home_screen"));
                     assertEquals("< Row and grid >", sheetValue(activity, "home_layout"));
                     assertTrue(sheet.activateKey("home_layout"));
                     assertEquals("< Single row >", sheetValue(activity, "home_layout"));
@@ -816,6 +849,7 @@ public class LauncherCustomizationTest {
                 invoke(activity, "selectFolder", new Class<?>[] {int.class}, 0);
                 invoke(activity, "showSettingsPanel");
                 SettingsSheet sheet = sheet(activity);
+                assertTrue(sheet.activateKey("glass_settings"));
                 assertTrue(sheet.activateKey("wallpaper"));
                 assertSheetPage(activity, "wallpaper", "source", "folder", "change", "idle");
                 assertEquals("< Slideshow >", sheetValue(activity, "source"));
@@ -865,14 +899,21 @@ public class LauncherCustomizationTest {
                 java.util.Set<String> hidden = (java.util.Set<String>) field(activity, "hiddenApps");
                 hidden.add(app.packageName);
                 invoke(activity, "saveHiddenApps");
+                // Red set to Do nothing, so Remote lists it under Your buttons.
+                @SuppressWarnings("unchecked")
+                SparseArray<String> keyMap = (SparseArray<String>) field(activity, "keyMap");
+                keyMap.put(KeyEvent.KEYCODE_PROG_RED, RemoteButtons.NONE);
+                invoke(activity, "saveKeyMap");
                 invoke(activity, "showSettingsPanel");
                 SettingsSheet sheet = sheet(activity);
+                assertTrue(sheet.activateKey("glass_settings"));
                 assertTrue(sheet.activateKey("apps"));
                 assertEquals(activity.getString(R.string.settings_value_open, "1"),
                         sheetValue(activity, "hidden"));
                 assertTrue(sheet.activateKey("hidden"));
                 assertEquals("hidden", sheet.pageId());
-                assertEquals(activity.getString(R.string.settings_hint_unhide), sheet.hintText().toString());
+                // S1B: pages show no key hints.
+                assertNull(sheet.hintText());
                 assertEquals("app:" + app.packageName, sheet.selectedKey());
                 // Hold OK: the first DOWN only arms, the repeat past the hold
                 // time unhides, and the UP that follows does nothing more.
@@ -889,14 +930,22 @@ public class LauncherCustomizationTest {
                 assertEquals("apps", sheet.pageId());
                 assertFalse((Boolean) field(activity, "hiddenAppsChanged"));
 
+                // Remote: the button sits right on the page, under Your buttons.
                 String slot = "slot:" + KeyEvent.KEYCODE_PROG_RED;
-                assertTrue(sheet.activateKey("shortcuts"));
-                assertEquals(6, sheet.rowCount());
+                sheet.handleKey(KeyEvent.KEYCODE_BACK);
+                assertEquals("root", sheet.pageId());
+                assertTrue(sheet.activateKey("remote"));
+                assertEquals("remote", sheet.pageId());
+                assertTrue(sheet.indexOfKey("add") < sheet.indexOfKey(slot));
+                assertTrue(sheet.indexOfKey(slot) < sheet.indexOfKey("shortcuts_any_app"));
                 assertTrue(sheet.activateKey(slot));
-                assertEquals("shortcut_app", sheet.pageId());
-                assertEquals("none", sheet.selectedKey());
+                assertEquals("remote_action", sheet.pageId());
+                assertEquals("act:" + RemoteButtons.NONE, sheet.selectedKey());
+                // Control Center and Quick bar are two actions now.
+                assertTrue(sheet.indexOfKey("act:" + RemoteButtons.CONTROL_CENTER) >= 0);
+                assertTrue(sheet.indexOfKey("act:" + RemoteButtons.QUICK_BAR) >= 0);
                 assertTrue(sheet.activateKey("app:" + app.packageName));
-                assertEquals("shortcuts", sheet.pageId());
+                assertEquals("remote", sheet.pageId());
                 assertEquals(slot, sheet.selectedKey());
                 assertEquals(app.packageName,
                         ((SparseArray<?>) field(activity, "keyMap")).get(KeyEvent.KEYCODE_PROG_RED));

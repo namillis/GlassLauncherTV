@@ -24,6 +24,15 @@ final class SettingsLinks {
     /** Actions for the Accessibility screen, in the order to try them. */
     static final String[] ACCESSIBILITY_ACTIONS = { ACCESSIBILITY_TV, ACCESSIBILITY };
 
+    /** The TV's own picture menu, for the Control Center's Picture tile. On
+     *  TCL it is {@code com.tcl.settings/.PictureActivity}; many TVs and the
+     *  emulator have none, and then the tile is left out. */
+    static final String PICTURE = "android.settings.DISPLAY_SETTINGS";
+    /** TV Settings' exported "go to sleep" voice action
+     *  ({@code device.display.daydream.DaydreamVoiceAction}). It starts the
+     *  screensaver now (Ambient mode on Google TV) and needs no permission. */
+    static final String SCREENSAVER = "com.google.android.pano.action.SLEEP";
+
     /** True for Google's placeholder apps (com.google.android.tv.frameworkpackagestubs
      *  on Google TV, com.android.tv.frameworkpackagestubs on Android TV). */
     static boolean isStub(String packageName) {

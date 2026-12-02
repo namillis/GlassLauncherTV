@@ -80,4 +80,27 @@ final class LayoutOptions {
     static String focusColorName(int color) {
         return FOCUS_COLOR_NAMES[focusColorIndex(color)];
     }
+
+    // Focus outline: one setting for "Focus border" and "Focus color".
+    // Position 0 is Off, then each color in FOCUS_COLORS order.
+
+    static int focusOutlinePosition(boolean enabled, int color) {
+        return enabled ? focusColorIndex(color) + 1 : 0;
+    }
+
+    /** One step along Off, White, Cyan, ... Magenta, wrapping at both ends. */
+    static int stepFocusOutline(boolean enabled, int color, int direction) {
+        int count = FOCUS_COLORS.length + 1;
+        int delta = direction < 0 ? -1 : 1;
+        return Math.floorMod(focusOutlinePosition(enabled, color) + delta, count);
+    }
+
+    static boolean focusOutlineEnabled(int position) {
+        return position > 0;
+    }
+
+    /** The color at a position; Off keeps the color the user had. */
+    static int focusOutlineColor(int position, int current) {
+        return position > 0 ? FOCUS_COLORS[position - 1] : sanitizeFocusColor(current);
+    }
 }
