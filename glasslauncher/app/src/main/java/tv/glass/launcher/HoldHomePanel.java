@@ -26,7 +26,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * The hold-Home Control Center: holding the remote's Home button in any app
+ * The Quick bar (the hold-Home bar): holding the remote's Home button in any app
  * shows app cards and a few buttons in one bar along the bottom
  * (mockup option C, glass-tvos/design/structure/cc-overlay). The Home button
  * service ({@link HomeButtonService}) draws it as an accessibility overlay, so
@@ -46,7 +46,7 @@ final class HoldHomePanel {
 
     private static final String TAG = "GlassHoldHome";
 
-    /** Prefs file and key for the "Hold Home for Control Center" setting,
+    /** Prefs file and key for the Hold Home setting (on: the Quick bar),
      *  shared by the launcher (which writes it) and the service. */
     static final String PREFS = "glass_launcher";
     static final String KEY_HOLD_HOME = "hold_home_panel";
@@ -56,7 +56,8 @@ final class HoldHomePanel {
     static final String EXTRA_OPEN = "tv.glass.launcher.extra.PANEL_OPEN";
     static final String OPEN_INPUTS = "inputs";
     static final String OPEN_BLUETOOTH = "bluetooth";
-    static final String OPEN_SETTINGS = "settings";
+    /** Glass's Control Center, the corner panel. */
+    static final String OPEN_CONTROL_CENTER = "control_center";
     /** The app grid; asked for by a remote button (see RemoteButtons). */
     static final String OPEN_ALL_APPS = "all_apps";
 
@@ -309,9 +310,9 @@ final class HoldHomePanel {
                 case SLEEP:
                     actions.sleep();
                     break;
-                case SETTINGS:
+                case CONTROL_CENTER:
                 default:
-                    actions.openGlass(OPEN_SETTINGS);
+                    actions.openGlass(OPEN_CONTROL_CENTER);
                     break;
             }
         } catch (RuntimeException e) {
@@ -327,8 +328,8 @@ final class HoldHomePanel {
                 return service.getString(R.string.panel_label_state, service.getString(R.string.bt_title),
                         service.getString(btOn ? R.string.settings_value_on : R.string.settings_value_off));
             case SLEEP: return service.getString(R.string.panel_sleep);
-            case SETTINGS:
-            default: return service.getString(R.string.panel_settings);
+            case CONTROL_CENTER:
+            default: return service.getString(R.string.panel_control_center);
         }
     }
 
@@ -338,8 +339,8 @@ final class HoldHomePanel {
             case INPUTS: return R.drawable.ic_cc_input;
             case BLUETOOTH: return btOn ? R.drawable.ic_bt : R.drawable.ic_bt_off;
             case SLEEP: return R.drawable.ic_cc_power;
-            case SETTINGS:
-            default: return R.drawable.ic_btp_settings;
+            case CONTROL_CENTER:
+            default: return R.drawable.ic_control_center;
         }
     }
 

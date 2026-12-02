@@ -45,7 +45,7 @@ final class HoldHomePanelModel {
      *  be left on screen. */
     static final long AUTO_HIDE_MS = 15_000L;
 
-    enum Kind { FAVORITE, HOME, INPUTS, BLUETOOTH, SLEEP, SETTINGS }
+    enum Kind { FAVORITE, HOME, INPUTS, BLUETOOTH, SLEEP, CONTROL_CENTER }
 
     static final class Item {
         final Kind kind;
@@ -90,7 +90,7 @@ final class HoldHomePanelModel {
         if (hasInputs) out.add(new Item(Kind.INPUTS, -1));
         if (hasBluetooth) out.add(new Item(Kind.BLUETOOTH, -1));
         if (canSleep) out.add(new Item(Kind.SLEEP, -1));
-        out.add(new Item(Kind.SETTINGS, -1));
+        out.add(new Item(Kind.CONTROL_CENTER, -1));
         return Collections.unmodifiableList(out);
     }
 

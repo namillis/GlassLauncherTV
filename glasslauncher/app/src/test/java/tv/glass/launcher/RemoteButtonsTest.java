@@ -35,6 +35,7 @@ public class RemoteButtonsTest {
     @Test public void actionsAreTokensAndPackagesAreApps() {
         assertTrue(RemoteButtons.isAction(RemoteButtons.NONE));
         assertTrue(RemoteButtons.isAction(RemoteButtons.CONTROL_CENTER));
+        assertTrue(RemoteButtons.isValidValue(RemoteButtons.CONTROL_CENTER));
         assertFalse(RemoteButtons.isAction("com.nuvio"));
         assertFalse(RemoteButtons.isAction(null));
         assertTrue(RemoteButtons.isValidValue("com.nuvio"));
@@ -42,6 +43,14 @@ public class RemoteButtonsTest {
         assertFalse(RemoteButtons.isValidValue("@unknown"));
         assertFalse(RemoteButtons.isValidValue(""));
         assertFalse(RemoteButtons.isValidValue(null));
+    }
+
+    @Test public void quickBarKeepsTheTokenSavedBeforeTheRename() {
+        // Buttons set to "Control Center" before the Quick bar got its name
+        // were saved as @control_center and must still open the bar.
+        assertEquals("@control_center", RemoteButtons.QUICK_BAR);
+        assertTrue(RemoteButtons.isValidValue(RemoteButtons.QUICK_BAR));
+        assertFalse(RemoteButtons.QUICK_BAR.equals(RemoteButtons.CONTROL_CENTER));
     }
 
     @Test public void tclNamesFromTheButtonPass() {

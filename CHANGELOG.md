@@ -12,7 +12,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **Home button on Google TV, without ADB.** An optional accessibility
   service catches the remote's Home key and opens Glass, so Google TV users
   can switch launchers without the one-time ADB setup. Turn it on under
-  **Settings → Default home & backup → Home button**; a consent screen
+  **Glass settings → Default home → Home button**; a consent screen
   explains it first, and it reads only the Home key, which launcher is in
   front, and the hold-Home bar's keys while it is open, never screen content.
   It doesn't take over Home when Glass is already the default Home, so it
@@ -22,11 +22,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   for a few seconds so the hold repeats, and a Home press during that pause
   still comes back to Glass. The decision logic is a pure, unit-tested class
   (`HomeOverridePlan`), the same pattern as the ADB setup.
-- **Hold Home for Control Center.** With the Home button service on, holding
+- **Quick bar (hold Home).** With the Home button service on, holding
   Home in any app shows a bar along the bottom with your home-row favorites
-  and Home, Inputs, Bluetooth, Sleep and Settings buttons, over the app,
-  which keeps playing. It works with the ADB setup too, and can be turned off
-  on the Home button page (long-press Home then opens Recents). Its app cards
+  and Home, Inputs, Bluetooth, Sleep and Control Center buttons, over the
+  app, which keeps playing. It works with the ADB setup too. **Remote → Hold
+  Home** picks Quick bar or Android recents. Its app cards
   are there even when Glass's home screen isn't running, such as right after
   an update: the service then reads the app list Glass saved.
 - **Button shortcuts in any app.** A new **Works in any app** row on the
@@ -35,18 +35,30 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   Unassigned buttons still reach the app in front, and on Glass's own screen
   the shortcuts work as before. The consent screen and service description
   now say the service reads the assigned buttons when this is on.
-- **Remote buttons.** Button shortcuts is now **Remote buttons**, and it takes
+- **Remote buttons.** Button shortcuts is now **Your buttons** on the
+  **Remote** page, and it takes
   any button on the remote, not just the color, menu and subtitle buttons:
   **Add a button**, press it, then choose Not changed, Do nothing, Glass home,
-  All apps, Control Center, Inputs, Sleep or an app. The arrows, OK, Back,
+  All apps, Control Center, Quick bar, Inputs, Sleep or an app. The arrows, OK, Back,
   Home, volume, mute, power, search and the mic keep their jobs. TCL's own
   buttons show by name on TCL TVs. With the Home button service on, Glass also
   catches buttons the TV handles itself (such as TCL's app buttons) while
   Glass is in front. Buttons now work in Settings too, so a new one can be
   tried right away. Existing button shortcuts carry over.
+- **Sleep timer.** A Control Center tile puts the TV to sleep after 15, 30
+  or 45 minutes, 1, 1.5 or 2 hours, and shows the minutes left while it
+  runs. It runs in the Home button service, so it keeps counting while
+  other apps play, and it stops if the TV goes to sleep first. Without the
+  service the tile is faded and opens the Home button page.
+- **Screensaver and Picture in Control Center.** Screensaver starts the
+  TV's screensaver (Ambient mode on Google TV). Picture opens the TV's own
+  picture menu, and shows only on TVs that have one, such as TCL's.
+- **Sleep in Control Center.** A Sleep button puts the TV to sleep through
+  the Home button service; without it the button is faded and opens the
+  Home button page.
 - **Recent and Most used.** The hold-Home bar now shows your most recent
   apps by default, with Favorites and Most used (the last 30 days) as
-  options under **Hold-Home apps**. **Sort all apps** on the Apps page lists
+  options under **Quick bar apps**. **Sort all apps** on the Apps page lists
   the app grid by Recent or Most used under the favorites row, and Custom
   (the default) shows your own order, which a usage sort never changes. Move
   is off while a usage sort is on. Both read Android's Usage access, which
@@ -97,7 +109,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - **Your clock choice moves to the bubble once.** If you used the big
   clock in 1.0.9, the update switches you to the clock bubble one time,
   because the launcher can't tell a big clock you picked from the old
-  default. Turn it back on in Appearance -> Clock.
+  default. Turn it back on in Glass settings -> Home screen -> Clock.
 - **All apps at tvOS sizes.** Tiles are 250 x 150 at tvOS's spacing, and
   the grid starts at the top.
 - **All apps scrolls and looks like the tvOS grid.** Moving down keeps the
@@ -115,29 +127,45 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   on a solid black tile instead. Opaque banners and dark text get nothing.
   The patch is redrawn while the grid scrolls, so it matches wherever the
   row comes to rest.
-- **No dim when All apps opens from Control Center.** All apps opened from
-  Control Center's All apps button now looks the same as All apps opened
-  from home.
 - **Control Center shows names only.** The card is narrower (624 px, was
   816) with shorter tiles and rows, and the second lines are gone, except
-  one status word on the network tile (Connected / Not connected) and on
-  Bluetooth (On / Off / Audio connected). The details now live on each
+  one status word on the network tile (Connected / Not connected), on
+  Bluetooth (On / Off / Audio connected) and on the Sleep timer (Off or the
+  minutes left). The details now live on each
   page, and TalkBack still reads them with each name. With no network the
   network glyph turns red; the text stays white.
 - **Control Center and full-screen settings pages.** Settings opens on
   Control Center: separate glass tiles over a blur of your wallpaper for
-  Wi-Fi or Ethernet, Bluetooth, TV inputs (on TVs that have them) and
-  wallpaper, then rows for the launcher settings, then buttons for All
-  apps, Accessibility and System settings (#40). With Use system wallpaper
+  Wi-Fi or Ethernet, Bluetooth, TV inputs and the TV's picture menu (on TVs
+  that have them), Sleep timer and Screensaver, then **Glass settings** (the
+  Glass icon) and **TV settings** (Android's gear), then Sleep and
+  Accessibility buttons (#40). With Use system wallpaper
   on it keeps the solid dark look (#58). Every settings page, and
   Bluetooth, opens as a full-screen list with values in gray. On Android
   12 and newer, Bluetooth searches for devices inside the list, with
   Search again always at hand; on older Android, Pair new device still
   opens the system pairing screen.
-- **Version moved.** The launcher's version is now a line on the Default
-  home & backup page instead of the footer of the settings card.
-- **Layout changes apply when settings close.** Back from Appearance
-  returns to Control Center instead of closing settings; a changed home
+- **Glass settings, one page with everything Glass owns.** Glass settings
+  lists Wallpaper, Home screen, Apps, Remote, Default home and Backup &
+  restore, each with its current value, then TV settings and the version.
+  The big tile shows the selected category's icon, and its text lists the
+  settings inside by name. Appearance is now **Home screen** (Layout, Icons
+  per row and Wrap around, then a LOOK section). Focus border and Focus
+  color are one **Focus outline** row (Off, White, Cyan and the other
+  colors); backups keep the same two settings. Favorites background is
+  **Favorites bar**, the clock choices are Small, Large with date, Large and
+  Off, and Hide UI when idle is **Hide apps when idle: After 1 min**. Apps &
+  shortcuts is **Apps** (Hidden apps, Sort all apps). The new **Remote**
+  page holds Home on the home screen (All apps or Nothing), Hold Home
+  (Quick bar or Android recents), Quick bar apps and your buttons. Default
+  home & backup is two pages, **Default home** and **Backup & restore**.
+- **Quick bar and Control Center are two names.** The hold-Home bar is now
+  the **Quick bar**, and **Control Center** means only the corner panel. A
+  remote button set to Control Center before keeps opening the Quick bar;
+  the new Control Center action opens the panel, from any app with Works in
+  any app on, and a second press closes it.
+- **Layout changes apply when settings close.** Back from Home screen
+  returns to Glass settings instead of closing settings; a changed home
   layout is applied when you close settings.
 - **Long-press menu.** Flat darker glass; Uninstall keeps white text with a
   red icon.

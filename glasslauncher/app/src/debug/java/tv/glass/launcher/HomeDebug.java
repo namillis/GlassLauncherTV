@@ -26,10 +26,11 @@ final class HomeDebug {
         return NETWORK_LOST;
     }
 
-    /** {@code files/force_cc_<state>} (offline, bt_off, bt_audio) draws that
-     *  Control Center tile state, for captures: the emulator cannot drop
-     *  its network or connect a Bluetooth headset. Read on every build of
-     *  the tiles, so no restart is needed. */
+    /** {@code files/force_cc_<state>} (offline, bt_off, bt_audio, inputs,
+     *  picture) draws that Control Center tile state, for captures: the
+     *  emulator cannot drop its network, connect a Bluetooth headset, or
+     *  have HDMI inputs or a TV picture menu. Read on every build of the
+     *  tiles, so no restart is needed. */
     static boolean forceCc(String state) {
         return new File(DIR + "force_cc_" + state).exists();
     }
