@@ -8862,13 +8862,24 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         hideSettingsPanel();
     }
 
+    /** The Accessibility screen: TV Settings' own page first, then the
+     *  standard one, skipping Google TV's placeholder ("You don't have an
+     *  app that can do that", TCL), then the main Settings screen. */
     private void openAccessibilitySettings() {
-        try {
-            startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            openSystemSettings();
+        PackageManager pm = getPackageManager();
+        for (String action : SettingsLinks.ACCESSIBILITY_ACTIONS) {
+            Intent intent = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                ResolveInfo info = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+                if (info == null || info.activityInfo == null
+                        || !SettingsLinks.usable(info.activityInfo.packageName)) continue;
+                startActivity(intent);
+                return;
+            } catch (Exception ignored) {
+                // Try the next one.
+            }
         }
+        openSystemSettings();
     }
 
     /** Re-read the Control Center when the network or Bluetooth state its
