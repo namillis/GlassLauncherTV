@@ -76,7 +76,6 @@ final class SettingsSheet {
         boolean canFrost();
     }
 
-    static final int VALUE_PLAIN = 0;
     static final int VALUE_ACCENT = 1;
     static final int VALUE_OFF = 2;
     static final int VALUE_LINK = 3;
@@ -150,8 +149,7 @@ final class SettingsSheet {
         final CharSequence label;
         CharSequence description;
         CharSequence value;
-        int valueStyle = VALUE_PLAIN;
-        int valueColor;
+        int valueStyle;
         boolean dimmed;
         boolean gapBefore;
         boolean info;
@@ -214,8 +212,6 @@ final class SettingsSheet {
         Row spoken(CharSequence text) { spoken = text; return this; }
         Row iconAlert(boolean alert) { iconAlert = alert; return this; }
         Row value(CharSequence text, int style) { value = text; valueStyle = style; return this; }
-        /** Kept for callers; values are gray, so a picked color no longer tints them. */
-        Row valueColor(int color) { valueColor = color; return this; }
         /** Show the value faded, for a setting that has no effect right now. */
         Row dimmed(boolean faded) { dimmed = faded; return this; }
         /** Extra space above the row, setting it apart from the list above
