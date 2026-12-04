@@ -138,6 +138,8 @@ final class IconDiskCache {
     private final File                 dir;
     private final ThreadPoolExecutor   writeExecutor;
     private volatile boolean           shuttingDown = false;
+    /** Filename ending of entries at the size this run renders. */
+    private final String               purgeKeepSuffix;
 
     /**
      * @param appContext any context — we capture {@link Context#getFilesDir()}
@@ -146,7 +148,10 @@ final class IconDiskCache {
      *                   to a long-lived runnable, but either works
      *                   functionally.
      */
-    IconDiskCache(Context appContext) {
+    /** @param iconPx the icon size this run renders at; entries cached at
+     *                any other size are purged with the legacy files. */
+    IconDiskCache(Context appContext, int iconPx) {
+        this.purgeKeepSuffix = "-" + iconPx + EXT;
         this.dir = new File(appContext.getFilesDir(), DIR_NAME);
         // Best-effort mkdir. On the rare ROM where the call fails the
         // cache becomes inert (every read misses, every write skips on
@@ -429,8 +434,9 @@ final class IconDiskCache {
      * delete every file in {@link #dir} that does not match the current
      * naming convention. Today this targets the v1.4.0 legacy
      * {@code {pkg}.cache} format (no size suffix), which is unreachable
-     * under the resolution-keyed scheme. Future format bumps can extend
-     * the predicate without changing the sweep's call site.
+     * under the resolution-keyed scheme, and entries at a size other
+     * than this run's. Future format bumps can extend the predicate
+     * without changing the sweep's call site.
      *
      * <p>Runs on the write executor (background, not UI) so the
      * activity's onCreate critical path is not blocked. The cost is
@@ -446,7 +452,10 @@ final class IconDiskCache {
         if (files == null) return;
         for (File f : files) {
             String n = f.getName();
-            if (n.endsWith(LEGACY_EXT) || n.endsWith(LEGACY_TMP_EXT)) {
+            // Also entries at another size (an older ICON_DP or density),
+            // which no lookup reaches any more.
+            if (n.endsWith(LEGACY_EXT) || n.endsWith(LEGACY_TMP_EXT)
+                    || (n.endsWith(EXT) && !n.endsWith(purgeKeepSuffix))) {
                 //noinspection ResultOfMethodCallIgnored
                 f.delete();
             }

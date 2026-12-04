@@ -91,7 +91,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
-    private static final int    ICON_DP        = 80;   // round chip/list icon cache size
+    /** Round icon cache size. Its only consumers are the settings lists'
+     *  app rows (smallIconFor, onIconLoaded), which draw it at px(40) = 20 dp;
+     *  rendering at that size means it is never scaled. */
+    private static final int    ICON_DP        = 20;
     private static final int    RING_STROKE_DP = 3;
     // TV-style 5:3 banner tiles, sized dynamically from the screen width and
     // selected 4–7 column count (see computeTileDims()).
@@ -2652,6 +2655,30 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() / 2); }
         else if (level >= TRIM_MEMORY_BACKGROUND) { iconCache.trimToSize(iconCache.maxSize() * 3 / 4);
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() * 3 / 4); }
+        // UI_HIDDEN: Glass just left the screen. The Home button service
+        // keeps the process alive while other apps play, so the higher
+        // levels above may never come. Give back what is quick to rebuild:
+        // the round icons (only the settings lists use them, and they reload
+        // from the disk cache) and every banner tile except the home row's.
+        // The wallpaper and glass atlas stay, so the return to Home is instant.
+        else if (level >= TRIM_MEMORY_UI_HIDDEN) {
+            iconCache.evictAll();
+            trimBannersToHomeRow();
+        }
+    }
+
+    /** Drop every cached banner tile that the home row is not showing. */
+    private void trimBannersToHomeRow() {
+        LruCache<String, Bitmap> cache = bannerCache;
+        if (cache == null) return;
+        ArraySet<String> keep = new ArraySet<>();
+        RecyclingShelfView sv = shelf;
+        if (sv != null) {
+            for (int i = 0, n = sv.displayed.size(); i < n; i++) keep.add(sv.displayed.get(i).packageName);
+        }
+        for (String key : cache.snapshot().keySet()) {
+            if (!keep.contains(key)) cache.remove(key);
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) hideSystemUI(); }
@@ -11970,7 +11997,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // The on-disk icon cache. Constructed BEFORE iconCache so the
         // icon-load executor tasks can read from / write to it. Owns
         // its own write executor; shut down in onDestroy().
-        iconDiskCache = new IconDiskCache(this);
+        iconDiskCache = new IconDiskCache(this, dp(ICON_DP));
         // The in-memory icon cache. Pure LRU, no create() fallback —
         // the disk lookup is performed inside {@link #loadIconBlocking}
         // on the iconExecutor's worker thread. Earlier drafts wired the
