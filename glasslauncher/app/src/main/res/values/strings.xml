@@ -71,6 +71,7 @@
     <string name="remote_row_none">Does nothing</string>
     <string name="remote_row_sleep">Puts the TV to sleep</string>
     <string name="toast_sleep_needs_service">Sleep needs the Home button</string>
+    <string name="toast_sleep_needs_android_9">Sleep needs Android 9 or newer</string>
 
     <!-- Settings sheet. Every row has a label and a one-line description;
          values show < > when Left/Right change them and › when OK opens a page.

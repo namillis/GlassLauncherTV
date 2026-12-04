@@ -8378,7 +8378,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 openInputs();
                 break;
             case RemoteButtons.SLEEP:
-                if (!HomeButtonService.sleepIfRunning()) showToast(getString(R.string.toast_sleep_needs_service));
+                // The row is hidden below Android 9, but a restored key map
+                // can still hold Sleep; the service can't help there.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    showToast(getString(R.string.toast_sleep_needs_android_9));
+                } else if (!HomeButtonService.sleepIfRunning()) {
+                    showToast(getString(R.string.toast_sleep_needs_service));
+                }
                 break;
             case RemoteButtons.NONE:
             default:
