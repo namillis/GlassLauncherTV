@@ -65,9 +65,31 @@ Google TV without ADB.
 - **Layout changes apply when you close settings.**
 - **Hidden apps.** OK opens a hidden app and leaves it hidden; hold OK to
   unhide it.
-- **Smaller and lighter.** The download is about 400 KB smaller. Glass
-  starts faster with your own wallpaper, because the glass is saved with
-  it, and uses less memory while other apps play.
+
+### Fixed
+
+- **Hidden apps and button shortcuts survive a glitch.** If Glass briefly
+  saw no installed apps, it could erase your hidden apps, your button
+  shortcuts and the number of favorites on your home row. Glass now waits
+  and checks again.
+- **Updated apps.** An app that changed its name in an update kept its old
+  name, and one whose update changed how it starts could fail to open from
+  Glass.
+- **The app list no longer gets stuck loading** until you restart Glass.
+- **A button shortcut is no longer deleted** when you press it right after
+  Glass starts.
+- **The clock follows a time zone change** made while another app was open.
+- **Slideshow.** Portrait photos show upright, large photos use less memory,
+  HEIC photos are skipped on Android 8, which can't open them, and an empty
+  folder says so.
+- **Hide apps when idle** (Hide UI when idle in 1.0.9) waits while the menu
+  you get by holding OK on an app or the rename box is open, and no longer
+  cancels moving an app.
+- **The menu you get by holding OK on an app** opens next to the app in
+  right-to-left languages.
+- **Long names in All apps** no longer run past the card for apps that are
+  also favorites.
+- **A TV input that's added or removed** shows up in your apps right away.
 
 ### Upgrade notes
 
@@ -76,28 +98,6 @@ Google TV without ADB.
 - 4 icons per row is gone; a saved 4 opens as 5.
 - Ran Set up as Home before? Run it again to turn on Usage access (and, on
   TCL TVs, Auto Launch).
-
-### Fixed
-
-- **Hidden apps and button shortcuts survive a bad app scan.** A rare scan
-  that found no apps could erase your hidden apps, button shortcuts and
-  favorites count. Glass now ignores it and tries again.
-- **Renamed and moved apps.** An app that changed its name in an update
-  kept the old name, and one that moved its start screen could fail to
-  open. Glass now notices both.
-- **App loading no longer stalls** until Glass restarts.
-- **Button shortcuts aren't lost** when pressed before the app list has
-  loaded.
-- **The clock follows a time zone change** made while another app was open.
-- **Slideshow.** Portrait photos show upright, large photos use less memory,
-  HEIC photos are skipped on Android 8, which can't open them, and an empty
-  folder says so.
-- **Hide apps when idle** waits while the Hold OK menu or the rename box is
-  open, and no longer ends a move.
-- **The Hold OK menu opens next to the app** in right-to-left languages.
-- **Long names in All apps** no longer run past the card for apps that are
-  also favorites.
-- **TV input changes** show up right away.
 
 ## [1.0.9] — 2026-11-20
 
