@@ -1,6 +1,7 @@
 package tv.glass.launcher;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 
 import java.util.Arrays;
@@ -29,5 +30,13 @@ public class BarAppSourceTest {
     @Test public void hiddenNamesNotInTheListAreIgnored() {
         List<String> all = Arrays.asList("a", "b");
         assertEquals(all, BarAppSource.withoutHidden(all, new HashSet<>(Arrays.asList("z")), KEY));
+    }
+
+    @Test public void ownerPackage_appShortcutAndInput() {
+        assertEquals("com.app", BarAppSource.ownerPackage(new AppInfo("com.app", "App", null, null)));
+        // A pinned shortcut needs the app that owns it, not its synthetic id.
+        assertEquals("com.maker", BarAppSource.ownerPackage(
+                AppInfo.pinnedShortcut("com.maker", "s1", "Shortcut")));
+        assertNull(BarAppSource.ownerPackage(AppInfo.tvInput("hdmi1", "HDMI 1")));
     }
 }

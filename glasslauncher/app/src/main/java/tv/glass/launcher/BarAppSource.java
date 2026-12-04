@@ -168,7 +168,8 @@ final class BarAppSource implements HoldHomePanel.Source {
         List<AppInfo> installed = new ArrayList<>(all.size());
         for (int i = 0, n = all.size(); i < n; i++) {
             AppInfo a = all.get(i);
-            if (a.isSynthetic() || isInstalled(a.packageName)) installed.add(a);
+            String owner = ownerPackage(a);
+            if (owner == null || isInstalled(owner)) installed.add(a);
         }
         List<AppInfo> visible = withoutHidden(installed, hidden, a -> a.packageName);
 
@@ -189,6 +190,14 @@ final class BarAppSource implements HoldHomePanel.Source {
                 LayoutOptions.DEFAULT_CUSTOM_ICON_BACKGROUND);
         return new Saved(installed, visible, homeCount, hasInputs, usage, plate,
                 layout.tileW, layout.tileH, layout.tileCorner);
+    }
+
+    /** The package that must still be installed for {@code a} to open: the
+     *  app itself, or the app that owns a pinned shortcut (audit F14).
+     *  {@code null} for a TV input, which isn't a package. Pure, for tests. */
+    static String ownerPackage(AppInfo a) {
+        if (a.tvInputId != null) return null;
+        return a.shortcutPackage != null ? a.shortcutPackage : a.packageName;
     }
 
     private boolean isInstalled(String pkg) {
