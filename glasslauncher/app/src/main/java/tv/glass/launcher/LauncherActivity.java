@@ -584,6 +584,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // clockHandler). The clock runnable is the only "named" callback; we
     // use clockTick as the token for removeCallbacks.
     private final Handler uiHandler    = new Handler(Looper.getMainLooper());
+    /** The focus glow of the home row and All apps cards, built off the UI
+     *  thread. When it is ready, the focused card redraws with it. */
+    private final FocusGlow.Cache focusGlows = new FocusGlow.Cache(() -> {
+        View f = getCurrentFocus();
+        if (f != null) f.invalidate();
+    });
     private       boolean clockRunning = false;
 
     // Clock formatter encapsulates all the per-tick allocation hygiene
@@ -4675,18 +4681,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             stretchAnim.start();
         }
 
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every cell (they share the card size); rebuilt
-         *  when the card size or corner setting changes. */
+        /** One glow mask for every cell (they share the card size), or null
+         *  while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         // Any focus move in the window: into, within or out of the row (a
@@ -5981,12 +5979,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // logo with no card behind it has no surface to catch the light.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -6151,18 +6150,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         private final int[] plateLoc = new int[2];
         private final int[] plateLayerLoc = new int[2];
         private Bitmap plateFillFor;
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every drawer cell (they share the card size);
-         *  rebuilt when the card size or corner setting changes. */
+        /** One glow mask for every drawer cell (they share the card size), or
+         *  null while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         int     focusedIndex = 0;
@@ -7307,12 +7298,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // Glow (X6, as on the home row), card, then sheen.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -10365,8 +10357,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  app provides one, else a generated tile (icon on a tinted rounded
      *  rect). Always returns a {@code BANNER_W × BANNER_H} bitmap (or null). */
     private Bitmap loadBannerBlocking(AppInfo app) {
-        return BannerArt.render(this, pm, app, customIconStore, customIconBackground,
+        Bitmap tile = BannerArt.render(this, pm, app, customIconStore, customIconBackground,
                 tileWpx, bannerHpx, tileCornerPx, density, freeFormTiles);
+        FocusGlow.prepareColor(tile);   // here on the worker, not in onDraw
+        return tile;
     }
 
     private void preWarmBanner(AppInfo app) {
