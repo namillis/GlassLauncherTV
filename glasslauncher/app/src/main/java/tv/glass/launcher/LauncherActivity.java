@@ -1898,31 +1898,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** The All apps backdrop as drawn on the API 26-30 path (the plate fill
-     *  and the label scrim read it), or null where there is none. */
+     *  reads it), or null where there is none. */
     Bitmap gridBackdropBitmap() {
         Bitmap bg = legacyGridBlurBitmap;
         if (GlassPath.liveBlur() || systemWallpaper || bg == null || bg.isRecycled()) return null;
         return bg;
-    }
-
-    /** Per banner bitmap: the box of its light ink when the banner is
-     *  see-through (IconRenderer.seeThroughInk), else null. Built once per
-     *  bitmap on its first draw. */
-    private final java.util.WeakHashMap<Bitmap, float[]> seeThroughInkCache =
-            new java.util.WeakHashMap<>();
-    private static final float[] NO_INK = new float[0];
-
-    float[] seeThroughInk(Bitmap tile) {
-        float[] ink = seeThroughInkCache.get(tile);
-        if (ink == null) {
-            int w = tile.getWidth(), h = tile.getHeight();
-            int[] px = new int[w * h];
-            tile.getPixels(px, 0, w, 0, 0, w, h);
-            ink = TvGlass.seeThroughInk(px, w, h);
-            if (ink == null) ink = NO_INK;
-            seeThroughInkCache.put(tile, ink);
-        }
-        return ink.length == 0 ? null : ink;
     }
 
     /** Hide / restore the home "chrome" (toolbar pills + clock) while the
@@ -6591,12 +6571,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     int dy = top  - cv.getTop();
                     if (dx != 0) cv.offsetLeftAndRight(dx);
                     if (dy != 0) cv.offsetTopAndBottom(dy);
-                    // offset* moves the cell without redrawing it, but a
-                    // see-through banner's scrim is sized to the backdrop
-                    // under its current place (fix-check): redraw it, or it
-                    // keeps the darkness of wherever it was last drawn
-                    // (mid-scroll), and r1u differs from r1.
-                    if ((dx != 0 || dy != 0) && cv.hasBannerScrim()) cv.invalidate();
                 } else {
                     cv.layout(left, top, left + cellW, top + cellH);
                 }
@@ -6655,9 +6629,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 DrawerCell fc = attached.get(focusedIndex);
                 if (fc != null && fc.isFocused()) LauncherActivity.this.positionRing(fc);
             }
-            // The label scrim reads the backdrop where the label is now.
-            DrawerCell lc = attached.get(focusedIndex);
-            if (lc != null) lc.invalidate();
         }
 
         private void smoothScrollTo(int y) {
@@ -7065,10 +7036,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
             private final Paint     phRing;
             private final Paint     labelPaint;
-            private final Paint     labelHaloPaint;
-            private final Paint     scrimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-            private final RectF     scrimRect = new RectF();
-            private final int[]     scrimLoc = new int[2];
             private final Paint     iconPaint;
             private final TextPaint labelTp;
             private final int       bannerW;
@@ -7128,10 +7095,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 labelPaint.setTextAlign(Paint.Align.CENTER);
                 labelPaint.setLetterSpacing(0.02f);
                 labelTp = new TextPaint(labelPaint);
-                // tvOS draws no halo. Where there is no backdrop bitmap to
-                // read (system wallpaper, live blur path) the old halo stays.
-                labelHaloPaint = new Paint(labelPaint);
-                labelHaloPaint.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
+                // Plain white with nothing behind it, on every wallpaper,
+                // like tvOS: no dark patch and no text shadow (Gabriel's
+                // pick, design/label-scrim option C).
 
                 setFocusable(true); setFocusableInTouchMode(true);
                 setClickable(true); setWillNotDraw(false);
@@ -7346,8 +7312,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     }
                     focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
-                Bitmap backdrop = gridBackdropBitmap();
-                if (backdrop != null) drawBannerScrim(canvas, backdrop, cx, icy);
                 drawIcon(canvas, cx, icy);
                 if (lit) {
                     focusSheen.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f);
@@ -7366,111 +7330,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         && ((isFocused() && !reorderMode && !rebuildingApps) || isDragTarget);
                 if (showLabel) {
                     float labelY = icy + labelOffsetY;
-                    if (labelY < h) {
-                        Bitmap bg = gridBackdropBitmap();
-                        if (bg != null) {
-                            drawLabelScrim(canvas, bg, cx, labelY);
-                            canvas.drawText(labelDisplay, cx, labelY, labelPaint);
-                        } else {
-                            canvas.drawText(labelDisplay, cx, labelY, labelHaloPaint);
-                        }
-                    }
+                    if (labelY < h) canvas.drawText(labelDisplay, cx, labelY, labelPaint);
                 }
-            }
-
-            /** Soft black scrim under the focused label, only as dark as
-             *  white text needs for 4.8:1 over the brightest backdrop pixel
-             *  under it (none over a dark picture, like tvOS). */
-            private void drawLabelScrim(Canvas canvas, Bitmap bg, float cx, float baseline) {
-                final float s = FOCUS_SCALE;   // the focused cell's rest scale
-                float half = labelPaint.measureText(labelDisplay) / 2f;
-                float capTop = baseline - labelPaint.getTextSize() * 0.73f;
-                float descent = baseline + labelPaint.descent();
-                float pad = 6f / s;    // 6 screen px around the ink
-                drawScrim(canvas, bg, s, cx - half - pad, capTop - pad,
-                        cx + half + pad, descent + pad, 16f / s);
-            }
-
-            /** Guard for see-through banners (grid-check): white logo text
-             *  drawn straight on the backdrop or the lifted plate gets the
-             *  same soft scrim as the label, behind its light ink only and
-             *  only as dark as 4.8:1 needs. No tile is added, so the Custom
-             *  icon background setting keeps its meaning. */
-            /** True when this cell draws a see-through banner's scrim. */
-            boolean hasBannerScrim() {
-                return iconBitmap != null && !iconBitmap.isRecycled()
-                        && gridBackdropBitmap() != null
-                        && LauncherActivity.this.seeThroughInk(iconBitmap) != null;
-            }
-
-            private void drawBannerScrim(Canvas canvas, Bitmap bg, float cx, float icy) {
-                if (iconBitmap == null || iconBitmap.isRecycled()) return;
-                float[] ink = LauncherActivity.this.seeThroughInk(iconBitmap);
-                if (ink == null) return;
-                float s = isFocused() ? FOCUS_SCALE : 1f;   // where the cell comes to rest
-                float left = cx - iconBitmap.getWidth() / 2f;
-                float top = icy - iconBitmap.getHeight() / 2f;
-                float pad = 6f / s;
-                drawScrim(canvas, bg, s, left + ink[0] - pad, top + ink[1] - pad,
-                        left + ink[2] + pad, top + ink[3] + pad, 12f / s);
-            }
-
-            /** Darken the cell-space rect (l, t, r, b) with a soft-edged
-             *  black capsule, just enough for white text at 4.8:1 over the
-             *  brightest backdrop pixel under it (lifted on the favorites
-             *  plate); nothing over a dark picture. {@code s} is the cell's
-             *  rest scale. Sixteen stacked capsules make the soft edge
-             *  without a blur filter (BlurMaskFilter is not hardware drawn
-             *  on API 26-27). */
-            private void drawScrim(Canvas canvas, Bitmap bg, float s,
-                                   float l, float t, float r, float b, float soft) {
-                // Cell -> screen at rest: this draw often runs when the
-                // focus grow or the drawer's open slide has only started
-                // (neither redraws the cell), so place it where it ends up:
-                // the drawer's rest position, the cell's layout position,
-                // the rest scale about the cell's pivot.
-                AppDrawer d = AppDrawer.this;
-                d.getLocationOnScreen(scrimLoc);
-                float px = getPivotX(), py = getPivotY();
-                scrimLoc[0] = Math.round(scrimLoc[0] - d.getTranslationX() + getLeft() + px - px * s);
-                scrimLoc[1] = Math.round(scrimLoc[1] - d.getTranslationY() + getTop() + py - py * s);
-                View layer = drawerBlurLayer;
-                int sw = layer != null && layer.getWidth() > 0 ? layer.getWidth() : screenW;
-                int sh = layer != null && layer.getHeight() > 0 ? layer.getHeight() : screenH;
-                if (sw <= 0 || sh <= 0) return;
-                float fx = (float) bg.getWidth() / sw, fy = (float) bg.getHeight() / sh;
-                int x0 = clampPx((scrimLoc[0] + l * s) * fx, bg.getWidth());
-                int x1 = clampPx((scrimLoc[0] + r * s) * fx, bg.getWidth());
-                int y0 = clampPx((scrimLoc[1] + t * s) * fy, bg.getHeight());
-                int y1 = clampPx((scrimLoc[1] + b * s) * fy, bg.getHeight());
-                // The favorites row sits on (and its label hangs over) the
-                // plate's lifted fill.
-                boolean onPlate = hc() > 0
-                        && HomeDrawerModel.rowOf(layoutColumns, boundIndex, hc()) == 0;
-                float[] lift = onPlate ? TvGlass.gridPlateLiftMatrix() : null;
-                float alpha = 0f;
-                for (int y = y0; y <= y1; y++) {
-                    for (int x = x0; x <= x1; x++) {
-                        int c = bg.getPixel(x, y);
-                        if (lift != null) c = TvGlass.applyMatrix(lift, c);
-                        alpha = Math.max(alpha, TvGlass.gridLabelScrimAlpha(
-                                (c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff));
-                    }
-                }
-                if (alpha <= 0.005f) return;
-                final int layers = 16;   // 1 px steps: no visible banding on white
-                int each = Math.round(255f * (1f - (float) Math.pow(1f - alpha, 1.0 / layers)));
-                scrimPaint.setColor(Color.argb(Math.max(1, each), 0, 0, 0));
-                for (int i = 0; i < layers; i++) {
-                    float e = soft * i / layers;
-                    scrimRect.set(l - e, t - e, r + e, b + e);
-                    float rr = scrimRect.height() / 2f;
-                    canvas.drawRoundRect(scrimRect, rr, rr, scrimPaint);
-                }
-            }
-
-            private int clampPx(float v, int n) {
-                return Math.max(0, Math.min(n - 1, Math.round(v)));
             }
 
             private void drawIcon(Canvas canvas, float cx, float icy) {

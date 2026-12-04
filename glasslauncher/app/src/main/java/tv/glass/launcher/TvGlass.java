@@ -474,8 +474,9 @@ final class TvGlass {
     // ── All apps, tvOS grid (references/grid/INDEX.md, round 4) ──────────
     /** Backdrop (section 2, sigma 60 joint fit): per channel
      *  out = gain x (Y + sat x (x_c - Y)) + offset over the blurred
-     *  picture. No text-safe cap: the focused label is the only text on it
-     *  and carries its own scrim ({@link #gridLabelScrimAlpha}). */
+     *  picture. No text-safe cap, and nothing behind the focused label or
+     *  see-through banners: on a bright picture white text loses contrast,
+     *  as on tvOS (Gabriel's pick, design/label-scrim option C). */
     static final float GRID_BACKDROP_GAIN = 0.67f;
     static final float GRID_BACKDROP_SAT = 2.0f;
     static final float[] GRID_BACKDROP_OFFSET = {87.8f, 87.5f, 87.2f};
@@ -546,36 +547,6 @@ final class TvGlass {
         for (int i = 0; i < count; i++) argb[i] = applyMatrix(m, argb[i]);
     }
 
-    /** Share of a tile that must be see-through (alpha &lt; 200) before its
-     *  light ink is guarded. A card's own rounded corners are about 2%. */
-    static final float SEE_THROUGH_MIN_SHARE = 0.10f;
-
-    /** For a tile's ARGB pixels: {left, top, right, bottom} (pixels, right
-     *  and bottom exclusive) of its light ink (alpha &gt;= 128, every channel
-     *  &gt;= 190) when at least {@link #SEE_THROUGH_MIN_SHARE} of it is
-     *  see-through; null for an opaque card or a logo with no light ink.
-     *  The All apps grid puts the label scrim behind that box. */
-    static float[] seeThroughInk(int[] argb, int w, int h) {
-        if (argb == null || w <= 0 || h <= 0 || argb.length < w * h) return null;
-        int clear = 0, l = w, t = h, r = -1, b = -1;
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int c = argb[y * w + x];
-                int a = c >>> 24;
-                if (a < 200) clear++;
-                if (a >= 128 && ((c >> 16) & 0xff) >= 190 && ((c >> 8) & 0xff) >= 190
-                        && (c & 0xff) >= 190) {
-                    if (x < l) l = x;
-                    if (x > r) r = x;
-                    if (y < t) t = y;
-                    if (y > b) b = y;
-                }
-            }
-        }
-        if (clear < SEE_THROUGH_MIN_SHARE * w * h || r < 0) return null;
-        return new float[] {l, t, r + 1, b + 1};
-    }
-
     /** The plate's left and right rims, fitted on the pictures (grid-check
      *  §4), not on gray. Over winter and yosemite tvOS's sides are as bright
      *  as its top and stay bright over a bright fill, so they add a constant
@@ -587,17 +558,6 @@ final class TvGlass {
             new int[] {93, 62, 29}, new int[] {0, 0, 0}, false,
             true, 310f, -1f, 1f, 1f, SOURCE_COARSE, null,
             concat(gridPlateLiftMatrix(), gridBackdropMatrix()));
-
-    /** What white label text needs: 4.8:1 (the check plus rounding margin). */
-    static final float GRID_LABEL_MAX_LUM = (float) (1.05 / TARGET_CONTRAST - 0.05);
-
-    /** Black scrim alpha (0-1) behind the focused label so white text keeps
-     *  {@link #TARGET_CONTRAST} over the brightest backdrop pixel under it;
-     *  0 over most of a dark picture, so it shows only where tvOS's own
-     *  label falls under 4.5:1 (Gabriel's readable-text rule). */
-    static float gridLabelScrimAlpha(int r, int g, int b) {
-        return scrimAlpha(r, g, b, GRID_LABEL_MAX_LUM);
-    }
 
     /** All apps plate rim (section 3, over the lifted fill): each ring mixes
      *  toward white by its level / 255, so it adds level/255 x (255 - Y) to
