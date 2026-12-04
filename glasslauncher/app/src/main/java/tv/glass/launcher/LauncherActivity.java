@@ -3870,8 +3870,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void openNetSettings() {
         String[] actions = { Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS };
         for (String a : actions) {
-            try { startActivity(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            catch (Exception ignored) {}
+            if (startUsable(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         showError(getString(R.string.toast_no_network_settings));
     }
@@ -3965,8 +3964,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private void launchFirst(java.util.List<Intent> chain) {
         for (Intent i : chain) {
-            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            catch (Exception ignored) {}
+            if (startUsable(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         showError(getString(R.string.toast_no_bluetooth_settings));
     }
@@ -8740,11 +8738,25 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
+    /** Start {@code intent} when it leads to a real screen, by
+     *  {@link #canOpen}'s rule. False when nothing handles it, it is Google
+     *  TV's "no app can do that" placeholder, or it failed to start. */
+    private boolean startUsable(Intent intent) {
+        try {
+            ResolveInfo info = getPackageManager().resolveActivity(intent,
+                    PackageManager.MATCH_DEFAULT_ONLY);
+            if (info == null || info.activityInfo == null
+                    || !SettingsLinks.usable(info.activityInfo.packageName)) return false;
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Open a system screen by action, or say it can't be opened. */
     private void openSettingsLink(String action, int failRes) {
-        try {
-            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
+        if (!startUsable(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
             showError(getString(failRes));
         }
     }
@@ -8981,18 +8993,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  standard one, skipping Google TV's placeholder ("You don't have an
      *  app that can do that", TCL), then the main Settings screen. */
     private void openAccessibilitySettings() {
-        PackageManager pm = getPackageManager();
         for (String action : SettingsLinks.ACCESSIBILITY_ACTIONS) {
-            Intent intent = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ResolveInfo info = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
-                if (info == null || info.activityInfo == null
-                        || !SettingsLinks.usable(info.activityInfo.packageName)) continue;
-                startActivity(intent);
-                return;
-            } catch (Exception ignored) {
-                // Try the next one.
-            }
+            if (startUsable(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         openSystemSettings();
     }
@@ -9684,20 +9686,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** Open the per-service accessibility screen (API 31+) so the user lands
-     *  on the Glass toggle directly; fall back to the general list. */
+     *  on the Glass toggle directly; fall back to the general list, also when
+     *  the details action only reaches Google TV's placeholder. */
     private void openHomeButtonAccessibilitySettings() {
         String component = new ComponentName(this, HomeButtonService.class).flattenToString();
-        try {
-            Bundle args = new Bundle();
-            args.putString(":settings:fragment_args_key", component);
-            Intent intent = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(":settings:fragment_args_key", component)
-                    .putExtra(":settings:show_fragment_args", args);
-            startActivity(intent);
-        } catch (Exception e) {
-            openAccessibilitySettings();
-        }
+        Bundle args = new Bundle();
+        args.putString(":settings:fragment_args_key", component);
+        Intent intent = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(":settings:fragment_args_key", component)
+                .putExtra(":settings:show_fragment_args", args);
+        if (!startUsable(intent)) openAccessibilitySettings();
     }
 
     private static int parseCount(String text) {
