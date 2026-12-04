@@ -18,7 +18,7 @@
 
 Stock TV home screens mix app launching with content feeds and storefronts. Glass Launcher focuses on one job: press Home, choose an app, and get out of the way.
 
-The home screen shows your wallpaper, clock, and one row of favorite apps. Press Down for the complete app grid. Settings and customization stay out of sight until you need them. There are no ads, recommendations, accounts, or telemetry.
+The home screen shows your wallpaper, the clock, and one row of favorite apps on glass that takes its color from the wallpaper. Press Down for All apps. Settings stay out of sight in Control Center until you need them. There are no ads, recommendations, accounts, or telemetry.
 
 ## Screenshots
 
@@ -28,39 +28,54 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 <table>
   <tr>
     <td align="center">
-      <a href="docs/screenshots/home.png">
-        <img src="docs/screenshots/home.png" alt="Glass Launcher home screen with the favorites row" width="460" loading="lazy" />
+      <a href="docs/screenshots/home.jpg">
+        <img src="docs/screenshots/home.jpg" alt="Glass Launcher home screen: the favorites row on glass over a mountain valley wallpaper" width="460" loading="lazy" />
       </a><br/><sub><b>Home</b></sub>
     </td>
     <td align="center">
-      <a href="docs/screenshots/app-grid.png">
-        <img src="docs/screenshots/app-grid.png" alt="Glass Launcher app grid" width="460" loading="lazy" />
-      </a><br/><sub><b>App grid</b></sub>
+      <a href="docs/screenshots/all-apps.jpg">
+        <img src="docs/screenshots/all-apps.jpg" alt="All apps: the favorites row above a grid of every app" width="460" loading="lazy" />
+      </a><br/><sub><b>All apps</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="docs/screenshots/app-options.png">
-        <img src="docs/screenshots/app-options.png" alt="Glass Launcher app options menu for reordering and managing an app" width="460" loading="lazy" />
-      </a><br/><sub><b>Reorder &amp; manage</b></sub>
+      <a href="docs/screenshots/control-center.jpg">
+        <img src="docs/screenshots/control-center.jpg" alt="Control Center: tiles for Ethernet, Bluetooth, Sleep timer and Screensaver, then Glass settings, TV settings, Sleep and Accessibility" width="460" loading="lazy" />
+      </a><br/><sub><b>Control Center</b></sub>
     </td>
     <td align="center">
-      <a href="docs/screenshots/settings-menu.png">
-        <img src="docs/screenshots/settings-menu.png" alt="Glass Launcher settings menu" width="460" loading="lazy" />
-      </a><br/><sub><b>Settings</b></sub>
+      <a href="docs/screenshots/quick-bar.jpg">
+        <img src="docs/screenshots/quick-bar.jpg" alt="The Quick bar over Kodi: recent apps, then Home, Bluetooth, Sleep and Control Center buttons" width="460" loading="lazy" />
+      </a><br/><sub><b>Quick bar (hold Home in any app)</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="docs/screenshots/app-menu.jpg">
+        <img src="docs/screenshots/app-menu.jpg" alt="The Hold OK menu on Kodi: Hide, Change icon, Rename, App info, Uninstall and Move" width="460" loading="lazy" />
+      </a><br/><sub><b>Hold OK on an app</b></sub>
+    </td>
+    <td align="center">
+      <a href="docs/screenshots/remote.jpg">
+        <img src="docs/screenshots/remote.jpg" alt="Glass settings, Remote page: Home button options and four remote buttons with new jobs" width="460" loading="lazy" />
+      </a><br/><sub><b>Remote buttons</b></sub>
     </td>
   </tr>
 </table>
 </div>
 
+<sub><i>Shown with open-source apps (Jellyfin, Kodi, VLC, Moonlight) on the Android TV emulator.</i></sub>
+
 ## What it does
 
-- **Favorites and app grid:** Keep the apps you use most on the home screen and open the full grid with one press (or with the Home button), or switch to a single row that holds every app. Reorder or hide entries with the remote. The grid can also list apps by Recent or Most used (see [Recent and Most used](#recent-and-most-used)).
+- **Favorites and All apps:** Keep the apps you use most on the home screen and open All apps with one press (or with the Home button), or switch to a single row that holds every app. Reorder or hide entries with the remote. All apps can also list apps by Recent or Most used (see [Recent and Most used](#recent-and-most-used)).
 - **App customization:** Hold OK on an app to rename it, choose custom artwork, move it, hide it, open App info, or uninstall it.
 - **Home screen controls:** Choose the layout (row and grid, or a single row), 5, 6 or 7 icons per row, icon roundness, focus outline, favorites bar, wrap around, custom icon background and clock style. The favorites bar keeps its width, so icons grow at 5 and shrink at 7.
-- **Wallpapers and slideshows:** Use a single wallpaper, rotate through an image folder and its subfolders, or show the system wallpaper, including live wallpapers set by another app. Configure idle mode to hide the launcher UI and leave the wallpaper and clock visible.
-- **Control Center:** the gear opens tiles for the network, Bluetooth, TV inputs, picture, sleep timer and screensaver, plus Glass settings and TV settings. Sleep and the sleep timer need the [Home button](#home-button-without-adb-google-tv).
-- **Remote and TV controls:** Add supported HDMI and other TV inputs to the grid. Give any remote button an app or a Glass or TV action, and with the Home button on, have it work in any app (see [Remote buttons](#remote-buttons)).
+- **Wallpapers and slideshows:** Use a single wallpaper, rotate through an image folder and its subfolders, or show the system wallpaper, including live wallpapers set by another app. **Hide apps when idle** leaves just the wallpaper and clock after a while.
+- **Control Center:** the gear opens tiles for the network, Bluetooth, TV inputs, picture, sleep timer and screensaver, plus Glass settings and TV settings. The Bluetooth page connects and disconnects your audio devices, and pairs new ones on Android 12 and newer. Sleep and the sleep timer need the [Home button](#home-button-without-adb-google-tv).
+- **Home button and Quick bar:** On Google TV, an optional accessibility service opens Glass from the remote's Home button without ADB. Holding Home in any app shows the [Quick bar](#quick-bar-hold-home) with your recent apps while the app keeps playing.
+- **Remote and TV controls:** HDMI and other TV inputs appear in All apps, and Control Center's Inputs page switches between them. Give any remote button an app or a Glass or TV action, and with the Home button on, have it work in any app (see [Remote buttons](#remote-buttons)).
 - **Pinned shortcuts:** Shortcuts made in other apps, such as Shortcut Maker, land on the home row when Glass Launcher is the default Home app. Remove them by holding OK on them.
 - **Backup and restore:** Export the launcher layout, settings, and custom icons to a zip file, then restore them after reinstalling or moving to another device. Older .txt backups still restore.
 - **Persistent Google TV Home:** An optional one-time local ADB setup makes Glass Launcher the Home app and includes a restore action for Google TV Home.
@@ -69,11 +84,11 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 
 Normal launcher use makes no network requests. Glass Launcher has no analytics, advertising, account system, or background update service. Custom names, artwork, shortcuts, and settings stay on the device.
 
-The APK includes the `INTERNET` permission only for the explicit Google TV Home setup. That flow connects to the TV's own ADB daemon at `127.0.0.1:5555` and runs a fixed set of setup or restore commands. Photo access is requested only when you choose a slideshow folder.
+The APK includes the `INTERNET` permission only for the explicit Google TV Home setup. That flow connects to the TV's own ADB daemon at `127.0.0.1:5555` and runs a fixed set of setup or restore commands. Photo access is requested only when you choose a slideshow folder. Bluetooth access is used only to list, connect and pair your devices on the Bluetooth page.
 
 Recent and Most used read Android's Usage access, which you switch on (or the ADB setup does). Glass keeps those numbers in memory only to order its own lists; they are not saved or sent anywhere, and nothing is read while Custom and Favorites are chosen.
 
-The UI uses the Android SDK directly, with programmatic layouts and custom recycling views. It has no runtime AndroidX dependency or native code. R8 minifies each release. The only direct production dependency is `dadb`, which is loaded for the local ADB setup and restore flow.
+The release APK is under 700 KB. The UI uses the Android SDK directly, with programmatic layouts and custom recycling views. It has no runtime AndroidX dependency or native code. R8 minifies each release. The bundled Inter font is cut down to Latin, Greek and Cyrillic. The only direct production dependency is `dadb`, which is loaded for the local ADB setup and restore flow.
 
 ## Compatibility
 
@@ -195,9 +210,9 @@ Normally a button does its new job only on Glass's own screens, Glass settings
 included, so you can try it as soon as you add it. Turn on
 **Works in any app** under your buttons, and with the Home button on,
 it does it from any app. Buttons you didn't add still reach the
-app you are in. Works in any app is off by default and isn't part of a
-settings backup, like the other Home button settings; the buttons themselves
-are.
+app you are in. Works in any app is off by default. A settings backup keeps
+your buttons, Works in any app, Hold Home and Quick bar apps, but not whether
+the Home button is on, which is an Android setting.
 
 Some TVs handle certain buttons themselves before Glass's screen sees them
 (TCL's app buttons, for example). With the Home button on, Glass still
@@ -223,7 +238,7 @@ Two settings can order apps by how you use them:
   (the default), Favorites or Most used.
 
 Both need Android's Usage access. The ADB setup turns it on (if you ran it
-before this version, running **Set up as Home** again adds it);
+before 2.0, run **Set up as Home** again to add it);
 otherwise press OK on either setting to open the Usage access screen and
 switch on Glass Launcher. Until then, the grid keeps your order and the bar shows favorites.
 
