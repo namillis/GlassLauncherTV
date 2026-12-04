@@ -3454,6 +3454,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         lp.leftMargin = menuX; lp.topMargin = menuY;
         // LEFT, not START: menuX is a screen x, and in a right-to-left
         // language START is the right edge, which ignores leftMargin (F10).
+        //noinspection RtlHardcoded
         lp.gravity = Gravity.TOP | Gravity.LEFT;
         menuOverlay.setLayoutParams(lp);
 

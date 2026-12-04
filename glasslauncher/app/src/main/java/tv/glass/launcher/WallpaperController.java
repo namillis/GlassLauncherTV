@@ -894,6 +894,8 @@ final class WallpaperController {
      *         image, or HEIC below API 28, which BitmapFactory can't read)
      * @throws IOException or OutOfMemoryError when the decode itself fails
      */
+    // Platform ExifInterface is fine at minSdk 26; there is no androidx dependency.
+    @android.annotation.SuppressLint("ExifInterface")
     private Bitmap decodeUpright(Uri uri) throws IOException {
         final int sw = screenW, sh = screenH;
         android.content.ContentResolver cr = host.getContentResolver();
@@ -971,6 +973,7 @@ final class WallpaperController {
 
     /** Whether an EXIF orientation turns the photo a quarter turn, so its
      *  width and height trade places. Pure, for tests. */
+    @android.annotation.SuppressLint("ExifInterface")
     static boolean exifSwapsAxes(int orientation) {
         switch (orientation) {
             case android.media.ExifInterface.ORIENTATION_TRANSPOSE:
@@ -985,6 +988,7 @@ final class WallpaperController {
 
     /** The transform that shows a photo with this EXIF orientation upright,
      *  or {@code null} when it already is. */
+    @android.annotation.SuppressLint("ExifInterface")
     private static Matrix exifMatrix(int orientation) {
         Matrix m = new Matrix();
         switch (orientation) {
