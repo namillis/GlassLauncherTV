@@ -4512,11 +4512,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             if (GlassPath.hideGlass()) return;
             View v = (View) cb;
-            v.getLocationOnScreen(loc);
+            unscaledLocationOnScreen(v, loc);
             int[] r = TvGlass.region(TvGlass.MATERIALS[TvGlass.MENU].source, screenW, screenH);
             float rw = r[2] - r[0], rh = r[3] - r[1];
             // On-screen box of the drawable (the view may be scaled while it
-            // pops in; sample what is under its unscaled box).
+            // pops in; sample what is under its unscaled box, so the pop-in
+            // bakes once).
             float fl = r[0] + (loc[0] + b.left) * rw / screenW;
             float ft = r[1] + (loc[1] + b.top) * rh / screenH;
             float fr = r[0] + (loc[0] + b.right) * rw / screenW;
@@ -4555,6 +4556,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             Rect b = getBounds();
             if (b.isEmpty()) outline.setEmpty();
             else outline.setRoundRect(b, radius);
+        }
+
+        /** Like {@link View#getLocationOnScreen} without any view's scale or
+         *  translation: the layout position (less parent scroll) plus the
+         *  window's own offset. Equal to it once the pop-in has finished. */
+        private void unscaledLocationOnScreen(View v, int[] out) {
+            int x = 0, y = 0;
+            View p = v;
+            while (true) {
+                x += p.getLeft();
+                y += p.getTop();
+                if (!(p.getParent() instanceof View)) break;
+                View parent = (View) p.getParent();
+                x -= parent.getScrollX();
+                y -= parent.getScrollY();
+                p = parent;
+            }
+            p.getLocationOnScreen(out);   // the window's offset; the decor view is never scaled
+            out[0] += x - p.getLeft();
+            out[1] += y - p.getTop();
         }
 
         @Override public boolean getPadding(Rect padding) { return slate.getPadding(padding); }
