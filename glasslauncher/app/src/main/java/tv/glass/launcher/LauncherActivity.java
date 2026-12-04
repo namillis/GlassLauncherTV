@@ -665,7 +665,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  from another app doesn't re-roll the wallpaper. */
     private boolean slideshowRestartApplied = false;
     /** Retry counter for MediaStore enumeration failures (e.g., device reboot
-     *  when MediaStore isn't ready yet). Capped at 3 retries to prevent
+     *  when MediaStore isn't ready yet). Capped at
+     *  {@link #SLIDESHOW_ENUM_MAX_RETRIES} retries to prevent
      *  infinite loops if MediaStore is genuinely broken. */
     private int slideshowEnumerationRetries = 0;
     /** Foreground-only rotation tick. Re-posted by itself; cancelled in
@@ -11354,19 +11355,28 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Show an image right away when the slideshow is first switched on. */
     private void kickSlideshowNow() {
         if (slideshowFolderUri == null) return;
-        if (slideshowImages == null) enumerateSlideshowAsync(this::applyCurrentSlideshowImage);
-        else                         applyCurrentSlideshowImage();
+        if (slideshowImages == null) enumerateSlideshowAsync(this::applyFirstSlideshowImage);
+        else                         applyFirstSlideshowImage();
+    }
+
+    /** {@link #applyCurrentSlideshowImage}, or say so when the folder the
+     *  user just chose has no pictures, instead of silently keeping the old
+     *  wallpaper. */
+    private void applyFirstSlideshowImage() {
+        String[] imgs = slideshowImages;
+        if (imgs != null && imgs.length == 0 && !systemWallpaper) {
+            showError(getString(R.string.toast_slideshow_no_pictures));
+            return;
+        }
+        applyCurrentSlideshowImage();
     }
 
     /** Enumerate the folder's images on a dedicated one-shot thread, then run
      *  {@code onReady} on the UI thread. No-op if no folder is set.
-     *  <p>Deliberately NOT on {@link #appExecutor}: that single-thread executor
-     *  has a 1-deep queue and a {@code DiscardPolicy}, so a slideshow scan
-     *  submitted during the cold-start app scan would be silently dropped —
-     *  leaving {@code slideshowImages} null forever and the rotation / each-
-     *  restart change dead until a manual folder re-pick. A short-lived thread
-     *  (the same pattern as the folder-picker scan) always runs, costs nothing
-     *  once it exits, and never contends with the app scan. */
+     *  <p>Deliberately NOT on {@link #appExecutor}: a slideshow scan queued
+     *  there would wait behind the cold-start app scan. A short-lived thread
+     *  (the same pattern as the folder-picker scan) starts at once, costs
+     *  nothing once it exits, and never contends with the app scan. */
     private void enumerateSlideshowAsync(Runnable onReady) {
         final String folder = slideshowFolderUri;
         final long seed = slideshowSeed;
