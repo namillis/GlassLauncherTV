@@ -390,8 +390,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             int rl = Math.round(r[0] * sx), rt = Math.round(r[1] * sy);
             int rw = Math.max(1, Math.round((r[2] - r[0]) * sx));
             int rh = Math.max(1, Math.round((r[3] - r[1]) * sy));
-            int[] src = new int[rw * rh];
-            atlas.getPixels(src, 0, rw, rl, rt, rw, rh);
+            // Read only the part of the region the 5x5 windows below can reach.
+            int ax0 = Integer.MAX_VALUE, ax1 = Integer.MIN_VALUE;
+            for (int i = 0; i < mw; i++) {
+                int ax = Math.round((x - pad + (i + 0.5f) * bw / mw) * rw / screenW);
+                ax0 = Math.min(ax0, ax);
+                ax1 = Math.max(ax1, ax);
+            }
+            int ay0 = Integer.MAX_VALUE, ay1 = Integer.MIN_VALUE;
+            for (int j = 0; j < mh; j++) {
+                int ay = Math.round((y - pad + (j + 0.5f) * bh / mh) * rh / screenH);
+                ay0 = Math.min(ay0, ay);
+                ay1 = Math.max(ay1, ay);
+            }
+            int sx0 = Math.max(0, Math.min(rw - 1, ax0 - 2));
+            int sx1 = Math.max(0, Math.min(rw - 1, ax1 + 2));
+            int sy0 = Math.max(0, Math.min(rh - 1, ay0 - 2));
+            int sy1 = Math.max(0, Math.min(rh - 1, ay1 + 2));
+            int sw = sx1 - sx0 + 1, sh = sy1 - sy0 + 1;
+            int[] src = new int[sw * sh];
+            atlas.getPixels(src, 0, sw, rl + sx0, rt + sy0, sw, sh);
             int[] out = new int[mw * mh];
             // A short name over a busy picture (bright twigs on dark
             // branches) is read against its brightest part, which the blur
@@ -419,7 +437,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         int yy = Math.max(0, Math.min(rh - 1, ay + oy));
                         for (int ox = -2; ox <= 2; ox++) {
                             int xx = Math.max(0, Math.min(rw - 1, ax + ox));
-                            int c = src[yy * rw + xx];
+                            int c = src[(yy - sy0) * sw + (xx - sx0)];
                             a = Math.max(a, TvGlass.scrimAlpha(Math.round(((c >> 16) & 0xff) * dim),
                                     Math.round(((c >> 8) & 0xff) * dim), Math.round((c & 0xff) * dim)));
                         }
