@@ -134,7 +134,7 @@ final class WallpaperController {
     private final AtomicBoolean           slideshowLoading = new AtomicBoolean(false);
 
     /** Volatile because the executor thread reads them inside
-     *  {@link #wpDrawable} / {@link #calcSampleSize}. Without volatile,
+     *  {@link #wpDrawable} / {@link #decodeUpright}. Without volatile,
      *  weak-memory-model CPUs could observe stale zeros and produce a
      *  1 px-tall wallpaper bitmap. */
     private volatile int     screenW;
@@ -472,36 +472,15 @@ final class WallpaperController {
         executor.execute(() -> {
             Bitmap argb = null;
             try {
-                BitmapFactory.Options opts = new BitmapFactory.Options();
-                opts.inJustDecodeBounds = true;
-                try (InputStream is = host.getContentResolver().openInputStream(uri)) {
-                    BitmapFactory.decodeStream(is, null, opts);
-                }
-                if (opts.outWidth <= 0 || opts.outHeight <= 0) {
-                    // Must reset the SAME guard that decodeAndCrossfade
-                    // acquired above (guard = persist ? userLoading :
-                    // slideshowLoading), not unconditionally userLoading.
-                    // A slideshow tick (persist=false) that hits a bad,
-                    // deleted, or unreadable image previously leaked
-                    // slideshowLoading stuck at true forever, since this
-                    // branch always cleared userLoading instead — every
-                    // later crossfadeUri() call's compareAndSet(false,true)
-                    // then failed silently and the rotation never advanced
-                    // again for the rest of the process.
+                argb = decodeUpright(uri);
+                if (argb == null) {
+                    // Not an image we can read (or HEIC below API 28): skip it
+                    // quietly. Must reset the SAME guard decodeAndCrossfade
+                    // acquired above, not unconditionally userLoading, or a
+                    // slideshow tick on a bad file would leave
+                    // slideshowLoading stuck and stop the rotation.
                     guard.set(false);
                     return;
-                }
-                opts.inSampleSize       = calcSampleSize(opts.outWidth, opts.outHeight);
-                opts.inJustDecodeBounds = false;
-                // Decode as ARGB_8888 first (NOT HARDWARE) because we may need
-                // to compress() the bitmap to write the snapshot, and
-                // Bitmap.compress returns false on HARDWARE config. After
-                // the snapshot is on disk we promote to HARDWARE for
-                // display via toHardwareOrSelf — the ARGB intermediate
-                // is recycled inside that helper.
-                opts.inPreferredConfig  = Bitmap.Config.ARGB_8888;
-                try (InputStream is = host.getContentResolver().openInputStream(uri)) {
-                    if (is != null) argb = BitmapFactory.decodeStream(is, null, opts);
                 }
             } catch (Exception | OutOfMemoryError ignored) {
                 argb = null;
@@ -897,17 +876,130 @@ final class WallpaperController {
         return bmp;
     }
 
-    /** Match {@link #wpDrawable}'s cap: stop sub-sampling once we're at
-     *  ~1× the display. Halves {@code inSampleSize} until the source
-     *  fits the screen on BOTH axes. The previous {@code &&} short-
-     *  circuited the loop the moment one axis fit, leaving extreme
-     *  aspect-ratio sources (e.g. a 4000 × 500 panorama on a 1920 × 1080
-     *  panel) at full source resolution and burning ~8 MB of bitmap
-     *  memory that {@code CENTER_CROP} immediately scaled away. {@code ||}
-     *  is the right operator: keep halving while EITHER dimension still
-     *  exceeds the screen. */
-    private int calcSampleSize(int srcW, int srcH) {
-        return computeSampleSizeAtLeast(srcW, srcH, screenW, screenH);
+    /**
+     * Decode {@code uri} upright, at about the smallest size that still
+     * covers the screen, as a software ARGB bitmap (the snapshot needs
+     * {@code compress}, which HARDWARE refuses; {@link #toHardwareOrSelf}
+     * promotes it for display later). {@link #scaleToScreenCrop} then
+     * crops it to the panel, so a normal landscape photo looks as before
+     * (audit F9, perf F3).
+     *
+     * <p>API 28+: {@code ImageDecoder}, which applies the EXIF rotation,
+     * reads HEIC, and decodes straight to the target size. Below 28:
+     * {@code BitmapFactory} with a power-of-two sample plus density scaling
+     * to the same target, then the EXIF rotation by hand. A 3000x2000 photo
+     * on a 1080p panel decodes at about 1920x1280 instead of full size.
+     *
+     * @return {@code null} when the file has no readable image (not an
+     *         image, or HEIC below API 28, which BitmapFactory can't read)
+     * @throws IOException or OutOfMemoryError when the decode itself fails
+     */
+    private Bitmap decodeUpright(Uri uri) throws IOException {
+        final int sw = screenW, sh = screenH;
+        android.content.ContentResolver cr = host.getContentResolver();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            try {
+                return android.graphics.ImageDecoder.decodeBitmap(
+                        android.graphics.ImageDecoder.createSource(cr, uri),
+                        (decoder, info, source) -> {
+                            decoder.setAllocator(android.graphics.ImageDecoder.ALLOCATOR_SOFTWARE);
+                            // The reported size is already upright.
+                            int w = info.getSize().getWidth(), h = info.getSize().getHeight();
+                            int[] t = coverSize(w, h, sw, sh);
+                            if (t[0] != w || t[1] != h) decoder.setTargetSize(t[0], t[1]);
+                        });
+            } catch (android.graphics.ImageDecoder.DecodeException e) {
+                return null;   // not an image it can read
+            }
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inJustDecodeBounds = true;
+        try (InputStream is = cr.openInputStream(uri)) {
+            BitmapFactory.decodeStream(is, null, opts);
+        }
+        if (opts.outWidth <= 0 || opts.outHeight <= 0) return null;
+        int orientation = android.media.ExifInterface.ORIENTATION_NORMAL;
+        try (InputStream is = cr.openInputStream(uri)) {
+            if (is != null) {
+                orientation = new android.media.ExifInterface(is).getAttributeInt(
+                        android.media.ExifInterface.TAG_ORIENTATION,
+                        android.media.ExifInterface.ORIENTATION_NORMAL);
+            }
+        } catch (IOException | RuntimeException ignored) { /* no EXIF: keep as is */ }
+        // Work in the file's own axes: the screen as the photo sees it.
+        boolean swap = exifSwapsAxes(orientation);
+        int tw = swap ? sh : sw, th = swap ? sw : sh;
+        int ss = computeSampleSizeAtLeast(opts.outWidth, opts.outHeight, tw, th);
+        int[] t = coverSize(opts.outWidth / ss, opts.outHeight / ss, tw, th);
+        opts.inJustDecodeBounds = false;
+        opts.inSampleSize = ss;
+        opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        if (t[0] < opts.outWidth / ss) {
+            // BitmapFactory scales by inTargetDensity / inDensity.
+            opts.inScaled = true;
+            opts.inDensity = opts.outWidth / ss;
+            opts.inTargetDensity = t[0];
+        }
+        Bitmap argb;
+        try (InputStream is = cr.openInputStream(uri)) {
+            argb = is != null ? BitmapFactory.decodeStream(is, null, opts) : null;
+        }
+        if (argb == null) throw new IOException("decode failed");
+        // The density trick tags the bitmap with inTargetDensity; drop it so
+        // nothing downstream rescales it as if it were a resource.
+        argb.setDensity(Bitmap.DENSITY_NONE);
+        Matrix m = exifMatrix(orientation);
+        if (m == null) return argb;
+        Bitmap upright = Bitmap.createBitmap(argb, 0, 0, argb.getWidth(), argb.getHeight(), m, true);
+        if (upright != argb) argb.recycle();
+        return upright;
+    }
+
+    /**
+     * The size that keeps {@code srcW x srcH}'s aspect and covers
+     * {@code screenW x screenH} on both axes with the least pixels, never
+     * larger than the source. Pure, for tests.
+     */
+    static int[] coverSize(int srcW, int srcH, int screenW, int screenH) {
+        if (srcW <= 0 || srcH <= 0 || screenW <= 0 || screenH <= 0) return new int[]{srcW, srcH};
+        double scale = Math.max((double) screenW / srcW, (double) screenH / srcH);
+        if (scale >= 1.0) return new int[]{srcW, srcH};
+        int w = Math.max(screenW, (int) Math.ceil(srcW * scale));
+        int h = Math.max(screenH, (int) Math.ceil(srcH * scale));
+        return new int[]{Math.min(w, srcW), Math.min(h, srcH)};
+    }
+
+    /** Whether an EXIF orientation turns the photo a quarter turn, so its
+     *  width and height trade places. Pure, for tests. */
+    static boolean exifSwapsAxes(int orientation) {
+        switch (orientation) {
+            case android.media.ExifInterface.ORIENTATION_TRANSPOSE:
+            case android.media.ExifInterface.ORIENTATION_ROTATE_90:
+            case android.media.ExifInterface.ORIENTATION_TRANSVERSE:
+            case android.media.ExifInterface.ORIENTATION_ROTATE_270:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /** The transform that shows a photo with this EXIF orientation upright,
+     *  or {@code null} when it already is. */
+    private static Matrix exifMatrix(int orientation) {
+        Matrix m = new Matrix();
+        switch (orientation) {
+            case android.media.ExifInterface.ORIENTATION_FLIP_HORIZONTAL: m.setScale(-1, 1); break;
+            case android.media.ExifInterface.ORIENTATION_ROTATE_180:      m.setRotate(180); break;
+            case android.media.ExifInterface.ORIENTATION_FLIP_VERTICAL:   m.setScale(1, -1); break;
+            case android.media.ExifInterface.ORIENTATION_TRANSPOSE:
+                m.setRotate(90); m.postScale(-1, 1); break;
+            case android.media.ExifInterface.ORIENTATION_ROTATE_90:       m.setRotate(90); break;
+            case android.media.ExifInterface.ORIENTATION_TRANSVERSE:
+                m.setRotate(-90); m.postScale(-1, 1); break;
+            case android.media.ExifInterface.ORIENTATION_ROTATE_270:      m.setRotate(-90); break;
+            default: return null;
+        }
+        return m;
     }
 
     /**
