@@ -2098,16 +2098,16 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     sheet.back();
                     return;
                 }
-                // 3. Context menu / reorder mode open → exit it. The context
+                // 2. Context menu / reorder mode open → exit it. The context
                 //    menu lives inside reorder mode in this design, so a
                 //    single exitReorderMode call hides both.
                 RecyclingShelfView s = shelf;
                 if (s != null && s.reorderMode) { s.exitReorderMode(false); return; }
-                // 3.5. App drawer open → exit its Move mode, else close it.
-                //      Lower priority than the overlays (which can sit on top
-                //      of the home screen) but it owns BACK whenever it is
-                //      visible. Mirrors the legacy key-event path handled by
-                //      the drawer cell's KEYCODE_BACK case.
+                // 3. App drawer open → exit its Move mode, else close it.
+                //    Lower priority than the overlays (which can sit on top
+                //    of the home screen) but it owns BACK whenever it is
+                //    visible. Mirrors the legacy key-event path handled by
+                //    the drawer cell's KEYCODE_BACK case.
                 AppDrawer dr = drawer;
                 if (dr != null && dr.getVisibility() == View.VISIBLE) {
                     if (dr.reorderMode) dr.exitReorderMode(false);
@@ -3702,13 +3702,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return v;
     }
 
-    /** BT status pill (v2.3.0) — the leftmost toolbar pill, present only on
+    /** BT status pill — the leftmost toolbar pill, present only on
      *  devices with a Bluetooth radio. Same look and focus behaviour as
      *  {@link #buildNetBtn}. Icons are Material Symbols Rounded:
      *  "bluetooth_connected" when a device is connected, "bluetooth" when the
      *  adapter is on with nothing connected, "bluetooth_disabled" when it is
-     *  off. Short-press opens system Bluetooth settings via a fallback chain
-     *  ({@link #openBtSettings}); there is no in-launcher pairing UI. */
+     *  off. OK opens the Bluetooth page of the settings sheet
+     *  ({@link #onBtPillPressed}), which lists and pairs devices
+     *  ({@link BluetoothPages}). */
     private View buildBtBtn(int sz) {
         View v = new View(this) {
             private final Paint bgFocus = makeBgFocusPaint();
@@ -5245,7 +5246,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
          *    its visual cue (the bounce that previously rode on the focus
          *    listener path). */
         void requestFocusOnIndex(int idx, boolean snap) {
-            if (displayed.isEmpty()) return;
+            if (displayed.isEmpty()) {
+                // Every app hidden: on cold start nothing would hold focus,
+                // so give it to the gear when nothing else has it.
+                View mb = mapperBtnView; FrameLayout r = root;
+                if (mb != null && r != null && r.findFocus() == null) mb.requestFocus();
+                return;
+            }
             int sz = displayed.size();
             boolean wrapped = false;
             if (snap || !wrapHomeRow) {
@@ -8033,33 +8040,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         for (int i = 0, n = apps.size(); i < n; i++) applyCustomName(apps.get(i));
     }
 
-    /** Drop hidden-set entries whose package is no longer installed.
-     *  Called from loadApps once the fresh appList is known. O(N + M)
-     *  via a single ArraySet pass over fresh package names; the prior
-     *  nested loop was O(N · M) and quadratic when many apps were
-     *  hidden — fine in practice but trivially fixed. */
-    /** Mirror of {@link #pruneHiddenApps} for the remote-key shortcut
-     *  map. Uninstalled-package bindings persist in {@link #keyMap}
-     *  until the user actually presses the bound key — at which point
-     *  {@link #dispatchKeyEvent}'s "Mapped to an uninstalled package"
-     *  branch cleans up lazily. The lazy cleanup works for the press
-     *  path, but it leaves the keymap settings UI showing the raw
-     *  package name on the slot row (instead of "Not assigned") for
-     *  every binding pointing at an uninstalled app.
-     *
-     *  <p>Eager cleanup on every {@link #loadApps()} reconcile keeps
-     *  the slot list visually correct without user action. Iterates
-     *  the SparseArray in reverse so the {@code removeAt} indices
-     *  stay valid; calls {@link #saveKeyMap()} at most once per
-     *  reconcile no matter how many entries dropped.
-     *
-     *  <p>Cheap on warm runs: one ArraySet contains() check per
-     *  assigned button, a handful at most. Accepts the freshly-built package set
-     *  from the reconcile body so the v1.4.x first cut's separate-
-     *  ArraySet allocations (three sets built from the same data on
-     *  every reconcile — see the v1.4.x reconcile body comment) are
-     *  collapsed to a single shared instance.
-     */
+    /** Drop remote-button app bindings whose package is no longer installed,
+     *  so the Button shortcuts page shows "Not assigned" instead of a raw
+     *  package name. Runs on every good {@link #loadApps()} reconcile (a
+     *  failed scan skips it, see {@link AppInfo#isFailedScan}); a press on
+     *  a binding the reconcile hasn't caught yet is cleaned up by
+     *  {@link #runRemoteButton}. Action bindings are kept. Iterates the
+     *  SparseArray in reverse so the {@code removeAt} indices stay valid,
+     *  and saves at most once. {@code installedPkgs} is the reconcile's
+     *  shared set of fresh package names. */
     private void pruneKeyMap(ArraySet<String> installedPkgs) {
         if (keyMap.size() == 0) return;
         if (installedPkgs == null) return;
@@ -8075,6 +8064,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (changed) saveKeyMap();
     }
 
+    /** Drop hidden-set entries whose package is no longer installed.
+     *  Called from loadApps once the fresh appList is known (not after a
+     *  failed scan). O(N + M) via the reconcile's shared set of fresh
+     *  package names. */
     private void pruneHiddenApps(ArraySet<String> installedPkgs) {
         if (hiddenApps.isEmpty()) return;
         if (installedPkgs == null) return;

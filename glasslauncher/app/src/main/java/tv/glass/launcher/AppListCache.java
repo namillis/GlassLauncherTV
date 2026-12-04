@@ -115,13 +115,15 @@ final class AppListCache {
     private static final String TVINPUT_PKG_PREFIX = "tvinput://";
 
     /** Placeholder written to the on-disk "activity class" field for a
-     *  TV-input entry, which has no real activity class. Any non-empty
-     *  string works — {@link #parse}/{@link #serialize} only require the
-     *  field to be non-empty, and {@link #toAppInfo} never reads it back
-     *  for a tvinput:// entry (it branches to {@link AppInfo#tvInput}
-     *  before the class field is used). Chosen to be self-documenting in
-     *  a hex dump / manual inspection of the cache file. */
-    private static final String TVINPUT_CLASS_PLACEHOLDER = "tvinput";
+     *  TV input or a pinned shortcut, neither of which has an activity
+     *  class. Any non-empty string works — {@link #parse}/{@link #serialize}
+     *  only require the field to be non-empty, and {@link #toAppInfo} never
+     *  reads it back for those entries (it branches to {@link AppInfo#tvInput}
+     *  or {@link AppInfo#pinnedShortcutFromIdentity} first). The value stays
+     *  "tvinput" so caches written by earlier versions still read. A
+     *  shortcut identity can't break the line format: its id is
+     *  percent-encoded (see {@link AppInfo#shortcutIdentity}). */
+    private static final String SYNTHETIC_CLASS_PLACEHOLDER = "tvinput";
 
     // ── Pure-Java core (JVM testable) ─────────────────────────────────────
 
@@ -325,10 +327,11 @@ final class AppListCache {
         // self-sufficient key — see AppInfo.tvInput) lets it render in its
         // correct slot on the very first frame, same as any real app. The
         // 3-line format requires a non-empty class field; a TV input has no
-        // real activity class, so TVINPUT_CLASS_PLACEHOLDER stands in — it
-        // is never read back as a real ComponentName (see toAppInfo).
+        // real activity class, and neither does a pinned shortcut, so
+        // SYNTHETIC_CLASS_PLACEHOLDER stands in — it is never read back as a
+        // real ComponentName (see toAppInfo).
         final String cls = a.isSynthetic()
-                ? TVINPUT_CLASS_PLACEHOLDER
+                ? SYNTHETIC_CLASS_PLACEHOLDER
                 : (a.component != null ? a.component.getClassName() : null);
         return new Entry() {
             @Override public String pkg()           { return a.packageName; }
