@@ -231,6 +231,12 @@ final class BarAppSource implements HoldHomePanel.Source {
         return null;
     }
 
+    /** Whether the saved app list has been read and lists any app, so a
+     *  package missing from {@link #appFor} is really gone. */
+    boolean hasApps() {
+        return !saved.installed.isEmpty();
+    }
+
     private int barSetting() {
         return AppUsage.sanitizeBar(prefs.getInt(AppUsage.KEY_BAR_APPS, AppUsage.BAR_RECENT));
     }
@@ -272,6 +278,7 @@ final class BarAppSource implements HoldHomePanel.Source {
                     }
                     bmp = BannerArt.render(ctx, pm, app, customIcons, s.plate,
                             s.artW, s.artH, s.artCorner, density, bare);
+                    FocusGlow.prepareColor(bmp);   // the Quick bar's glow color
                 } catch (OutOfMemoryError | RuntimeException e) {
                     Log.w(TAG, "banner " + key, e);
                 }

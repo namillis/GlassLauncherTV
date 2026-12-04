@@ -98,6 +98,9 @@ final class HoldHomePanel {
         /** Bring Glass forward; {@code request} is one of the OPEN_ values or null. */
         void openGlass(String request);
         void sleep();
+        /** The bar closed by itself after {@link HoldHomePanelModel#AUTO_HIDE_MS}
+         *  with no key, so the service can turn key filtering back off. */
+        void panelAutoHidden();
     }
 
     /** The running launcher, when there is one. */
@@ -142,9 +145,12 @@ final class HoldHomePanel {
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float density;
-    private final Runnable autoHide = this::hide;
+    private final Runnable autoHide = this::autoHideNow;
 
     private PanelView view;
+    /** {@link #view} is added to the window manager. Not isAttachedToWindow(),
+     *  which stays false until the first frame after addView. */
+    private boolean added;
     private boolean showing;
     private List<AppInfo> apps = Collections.emptyList();
     private List<HoldHomePanelModel.Item> items = Collections.emptyList();
@@ -171,6 +177,9 @@ final class HoldHomePanel {
 
     void show() {
         if (showing) return;
+        // A bar still fading out goes now; cancelling its fade also drops
+        // the end action that would otherwise remove the new bar.
+        removeView();
         try {
             InterFonts.init(service);
             Source src = current();
@@ -201,9 +210,11 @@ final class HoldHomePanel {
                             | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.BOTTOM;
-            lp.setTitle("Glass hold-Home");
+            lp.setTitle(service.getString(R.string.settings_value_quick_bar));
             service.getSystemService(WindowManager.class).addView(view, lp);
+            added = true;
             showing = true;
+            view.post(this::announceSelected);   // once the window is attached
             view.setAlpha(0f);
             view.setTranslationY(px(24));
             view.animate().alpha(1f).translationY(0f).setDuration(160)
@@ -235,14 +246,23 @@ final class HoldHomePanel {
 
     private void removeView() {
         PanelView v = view;
+        boolean wasAdded = added;
         view = null;
+        added = false;
         if (v == null) return;
         try {
             v.animate().cancel();
-            if (v.isAttachedToWindow()) service.getSystemService(WindowManager.class).removeViewImmediate(v);
+            if (wasAdded) service.getSystemService(WindowManager.class).removeViewImmediate(v);
         } catch (RuntimeException e) {
             Log.w(TAG, "removeView", e);
         }
+    }
+
+    /** No key for {@link HoldHomePanelModel#AUTO_HIDE_MS}: close, and tell
+     *  the service, which only re-checks key filtering after its own keys. */
+    private void autoHideNow() {
+        hide();
+        actions.panelAutoHidden();
     }
 
     private void resetAutoHide() {
@@ -268,6 +288,7 @@ final class HoldHomePanel {
                     selected = next;
                     PanelView v = view;
                     if (v != null) v.invalidate();
+                    announceSelected();
                 }
                 break;
             }
@@ -318,6 +339,17 @@ final class HoldHomePanel {
         } catch (RuntimeException e) {
             Log.w(TAG, "activate", e);
         }
+    }
+
+    /** The bar draws everything on one canvas, so TalkBack hears the
+     *  selected app or button's name each time the selection moves. */
+    private void announceSelected() {
+        PanelView v = view;
+        if (v == null || selected < 0 || selected >= items.size()) return;
+        HoldHomePanelModel.Item item = items.get(selected);
+        String name = item.isButton() ? buttonLabel(item.kind)
+                : item.favorite < apps.size() ? apps.get(item.favorite).label : null;
+        if (name != null && !name.isEmpty()) v.announceForAccessibility(name);
     }
 
     private String buttonLabel(HoldHomePanelModel.Kind kind) {
@@ -379,8 +411,9 @@ final class HoldHomePanel {
         private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
         private final android.util.SparseArray<Drawable> icons = new android.util.SparseArray<>();
-        private FocusGlow glow;
-        private int glowFor = -1;
+        /** The selected card's glow, built off the UI thread; the bar
+         *  redraws once it is ready. */
+        private final FocusGlow.Cache glows = new FocusGlow.Cache(this::invalidate);
         private Shader rimShader;
         private float rimTop = Float.NaN, rimBottom = Float.NaN;
 
@@ -414,13 +447,9 @@ final class HoldHomePanel {
             return d;
         }
 
+        /** The glow for a card of this size, or null while it is being built. */
         private FocusGlow glowFor(float w, float h, float corner) {
-            int key = Math.round(w);
-            if (glow == null || glowFor != key) {
-                glow = new FocusGlow(key, Math.round(h), corner, CARD_FOCUS_SCALE);
-                glowFor = key;
-            }
-            return glow;
+            return glows.get(Math.round(w), Math.round(h), corner, CARD_FOCUS_SCALE);
         }
 
         private CharSequence fit(String label, float maxW) {
@@ -474,14 +503,15 @@ final class HoldHomePanel {
                 Bitmap a = art.length > i ? art[i] : null;
                 boolean usable = a != null && !a.isRecycled();
                 Source src = openSource;
-                if (sel && usable && (src == null || !src.panelArtIsBare(a))) {
+                FocusGlow glow = sel ? glowFor(w, h, corner * s) : null;
+                if (glow != null && usable && (src == null || !src.panelArtIsBare(a))) {
                     int color;
                     try {
-                        color = FocusGlow.glowColor(a);
+                        color = FocusGlow.colorOf(a);
                     } catch (RuntimeException e) {   // a hardware bitmap can't be read
                         color = 0xFF808080;
                     }
-                    glowFor(w, h, corner * s).draw(c, left, top, color);
+                    glow.draw(c, left, top, color);
                 }
                 r.set(left, top, left + w, top + h);
                 if (usable) {

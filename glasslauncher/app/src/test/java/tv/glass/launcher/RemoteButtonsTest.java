@@ -45,12 +45,34 @@ public class RemoteButtonsTest {
         assertFalse(RemoteButtons.isValidValue(null));
     }
 
-    @Test public void quickBarKeepsTheTokenSavedBeforeTheRename() {
-        // Buttons set to "Control Center" before the Quick bar got its name
-        // were saved as @control_center and must still open the bar.
-        assertEquals("@control_center", RemoteButtons.QUICK_BAR);
+    @Test public void quickBarHasItsOwnTokenAndReadsTheOldOne() {
+        assertEquals("@quick_bar", RemoteButtons.QUICK_BAR);
         assertTrue(RemoteButtons.isValidValue(RemoteButtons.QUICK_BAR));
         assertFalse(RemoteButtons.QUICK_BAR.equals(RemoteButtons.CONTROL_CENTER));
+        // Pre-release 2.0 builds saved the Quick bar as @control_center.
+        assertEquals(RemoteButtons.QUICK_BAR, RemoteButtons.upgrade("@control_center"));
+        assertEquals(RemoteButtons.CONTROL_CENTER, RemoteButtons.upgrade(RemoteButtons.CONTROL_CENTER));
+        assertEquals("com.nuvio", RemoteButtons.upgrade("com.nuvio"));
+    }
+
+    @Test public void keyboardTextKeysKeepTyping() {
+        int[] text = {
+                KeyEvent.KEYCODE_A, KeyEvent.KEYCODE_Z, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_DEL,
+                KeyEvent.KEYCODE_FORWARD_DEL, KeyEvent.KEYCODE_TAB, KeyEvent.KEYCODE_COMMA,
+                KeyEvent.KEYCODE_PERIOD, KeyEvent.KEYCODE_SLASH, KeyEvent.KEYCODE_AT,
+                KeyEvent.KEYCODE_PLUS, KeyEvent.KEYCODE_NUMPAD_5,
+        };
+        for (int kc : text) assertFalse("key " + kc, RemoteButtons.isRemappable(kc));
+    }
+
+    @Test public void remoteNumberButtonsStayRemappable() {
+        // Remotes have them too; only a full keyboard's are kept as text.
+        for (int kc = KeyEvent.KEYCODE_0; kc <= KeyEvent.KEYCODE_9; kc++) {
+            assertTrue(RemoteButtons.isRemappable(kc));
+            assertTrue(RemoteButtons.isSharedTypingKey(kc));
+        }
+        assertFalse(RemoteButtons.isSharedTypingKey(KeyEvent.KEYCODE_PROG_RED));
+        assertFalse(RemoteButtons.isSharedTypingKey(KeyEvent.KEYCODE_A));
     }
 
     @Test public void tclNamesFromTheButtonPass() {
@@ -72,6 +94,11 @@ public class RemoteButtonsTest {
     @Test public void androidKeyNamesReadAsWords() {
         assertEquals("TV zoom mode", RemoteButtons.prettyKeyName("KEYCODE_TV_ZOOM_MODE"));
         assertEquals("Info", RemoteButtons.prettyKeyName("KEYCODE_INFO"));
+        // Acronyms stay uppercase.
+        assertEquals("TV input HDMI 1", RemoteButtons.prettyKeyName("KEYCODE_TV_INPUT_HDMI_1"));
+        assertEquals("CC", RemoteButtons.prettyKeyName("KEYCODE_CC"));
+        assertEquals("3D mode", RemoteButtons.prettyKeyName("KEYCODE_3D_MODE"));
+        assertEquals("DVR", RemoteButtons.prettyKeyName("KEYCODE_DVR"));
         // Android gives just the number for codes it doesn't know.
         assertNull(RemoteButtons.prettyKeyName("4062"));
         assertNull(RemoteButtons.prettyKeyName("KEYCODE_"));

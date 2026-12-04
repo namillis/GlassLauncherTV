@@ -286,6 +286,25 @@ public class KeymapStoreTest {
         assertEquals("@home", out.get(4065));
     }
 
+    @Test public void remoteButtons_oldQuickBarTokenIsUpgraded() {
+        Map<Integer, String> out = new HashMap<>();
+        boolean changed = KeymapStore.parseKeyMap("4062=@control_center,4065=@control_center_panel",
+                out::put);
+        // Reported as changed, so the launcher saves the new form.
+        assertTrue(changed);
+        assertEquals(RemoteButtons.QUICK_BAR, out.get(4062));
+        assertEquals(RemoteButtons.CONTROL_CENTER, out.get(4065));
+    }
+
+    @Test public void remoteButtons_dropKeyboardLetters() {
+        Map<Integer, String> out = new HashMap<>();
+        // A (29) and Space (62) from a keyboard; 1 (8) is a remote number button.
+        boolean dropped = KeymapStore.parseKeyMap("29=com.a,62=@home,8=com.b", out::put);
+        assertTrue(dropped);
+        assertEquals(1, out.size());
+        assertEquals("com.b", out.get(8));
+    }
+
     @Test public void remoteButtons_roundTripWithActions() {
         String raw = KeymapStore.serializeKeyMap(new int[] {4062, 4020},
                 new String[] {"com.nuvio", "@none"});

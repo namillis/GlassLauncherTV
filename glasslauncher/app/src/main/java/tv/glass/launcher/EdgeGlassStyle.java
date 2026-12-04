@@ -44,25 +44,6 @@ final class EdgeGlassStyle {
     private static final int[] FILL_COLORS = {0xF226262E, 0xF21C1C22, 0xF2171719};
     private static final float[] FILL_STOPS = {0f, 0.42f, 1f};
 
-    // ── Settings card ────────────────────────────────────────────────────
-    /** Corner radius of the floating settings card. */
-    static final int SHEET_RADIUS_DP = 28;
-    /** Inset of the settings card from the screen edges, so it floats as a
-     *  slab of glass like the tvOS Control Center. */
-    static final int SHEET_INSET_DP = 16;
-    /** Same slate, mostly see-through, for the card over the blurred
-     *  wallpaper. The backdrop under it is darkened in proportion to its
-     *  brightness first ({@link LiquidGlass#cardMatrix()}): a white sky
-     *  turns about 45% gray, a dark scene stays nearly as is. Over that, a
-     *  55-60% slate keeps tile subtitles above 7:1 on a white backdrop
-     *  while dark wallpapers still show through. The old fixed 74-76% slate
-     *  (4.5:1 worst case) read as a dark panel, not glass. */
-    private static final int[] GLASS_FILL_COLORS = {0x8C20202A, 0x8C1C1C22, 0x9917171A};
-    /** The panel slate, fully opaque, for the card when there is no blur.
-     *  It is tall enough to cover the favorites row, which would ghost
-     *  through the 95% panel fill. */
-    private static final int[] SOLID_FILL_COLORS = {0xFF26262E, 0xFF1C1C22, 0xFF171719};
-
     // ── Rim sheen (bright upper edge fading to a quiet lower edge) ────────
     // Derived from FavoritesGlassDrawable's HOME_EDGE / HOME_INNER_EDGE, so
     // the menus share the favorites row's glass vocabulary without adding a
@@ -108,13 +89,6 @@ final class EdgeGlassStyle {
      */
     static Drawable makePanelBackground(float density) {
         return new PanelDrawable(dp(density, PANEL_RADIUS_DP), density, FILL_COLORS);
-    }
-
-    /** Settings card background: frosted glass over the blurred wallpaper
-     *  backdrop when {@code overBlur}, else a solid slate. */
-    static Drawable makeSheetBackground(float density, boolean overBlur) {
-        return new PanelDrawable(dp(density, SHEET_RADIUS_DP), density,
-                overBlur ? GLASS_FILL_COLORS : SOLID_FILL_COLORS);
     }
 
     /** Convenience: apply the shared radius / density panel background and the

@@ -91,7 +91,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
-    private static final int    ICON_DP        = 80;   // round chip/list icon cache size
+    /** Round icon cache size. Its only consumers are the settings lists'
+     *  app rows (smallIconFor, onIconLoaded), which draw it at px(40) = 20 dp;
+     *  rendering at that size means it is never scaled. */
+    private static final int    ICON_DP        = 20;
     private static final int    RING_STROKE_DP = 3;
     // TV-style 5:3 banner tiles, sized dynamically from the screen width and
     // selected 4–7 column count (see computeTileDims()).
@@ -406,8 +409,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             int rl = Math.round(r[0] * sx), rt = Math.round(r[1] * sy);
             int rw = Math.max(1, Math.round((r[2] - r[0]) * sx));
             int rh = Math.max(1, Math.round((r[3] - r[1]) * sy));
-            int[] src = new int[rw * rh];
-            atlas.getPixels(src, 0, rw, rl, rt, rw, rh);
+            // Read only the part of the region the 5x5 windows below can reach.
+            int ax0 = Integer.MAX_VALUE, ax1 = Integer.MIN_VALUE;
+            for (int i = 0; i < mw; i++) {
+                int ax = Math.round((x - pad + (i + 0.5f) * bw / mw) * rw / screenW);
+                ax0 = Math.min(ax0, ax);
+                ax1 = Math.max(ax1, ax);
+            }
+            int ay0 = Integer.MAX_VALUE, ay1 = Integer.MIN_VALUE;
+            for (int j = 0; j < mh; j++) {
+                int ay = Math.round((y - pad + (j + 0.5f) * bh / mh) * rh / screenH);
+                ay0 = Math.min(ay0, ay);
+                ay1 = Math.max(ay1, ay);
+            }
+            int sx0 = Math.max(0, Math.min(rw - 1, ax0 - 2));
+            int sx1 = Math.max(0, Math.min(rw - 1, ax1 + 2));
+            int sy0 = Math.max(0, Math.min(rh - 1, ay0 - 2));
+            int sy1 = Math.max(0, Math.min(rh - 1, ay1 + 2));
+            int sw = sx1 - sx0 + 1, sh = sy1 - sy0 + 1;
+            int[] src = new int[sw * sh];
+            atlas.getPixels(src, 0, sw, rl + sx0, rt + sy0, sw, sh);
             int[] out = new int[mw * mh];
             // A short name over a busy picture (bright twigs on dark
             // branches) is read against its brightest part, which the blur
@@ -435,7 +456,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         int yy = Math.max(0, Math.min(rh - 1, ay + oy));
                         for (int ox = -2; ox <= 2; ox++) {
                             int xx = Math.max(0, Math.min(rw - 1, ax + ox));
-                            int c = src[yy * rw + xx];
+                            int c = src[(yy - sy0) * sw + (xx - sx0)];
                             a = Math.max(a, TvGlass.scrimAlpha(Math.round(((c >> 16) & 0xff) * dim),
                                     Math.round(((c >> 8) & 0xff) * dim), Math.round((c & 0xff) * dim)));
                         }
@@ -600,6 +621,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // clockHandler). The clock runnable is the only "named" callback; we
     // use clockTick as the token for removeCallbacks.
     private final Handler uiHandler    = new Handler(Looper.getMainLooper());
+    /** The focus glow of the home row and All apps cards, built off the UI
+     *  thread. When it is ready, the focused card redraws with it. */
+    private final FocusGlow.Cache focusGlows = new FocusGlow.Cache(() -> {
+        View f = getCurrentFocus();
+        if (f != null) f.invalidate();
+    });
     private       boolean clockRunning = false;
 
     // Clock formatter encapsulates all the per-tick allocation hygiene
@@ -2419,6 +2446,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 && AppUsage.sanitizeSort(allAppsSort) == AppUsage.SORT_RECENT) {
             reorderRow(AppUsage.withUse(rowUsage, pkg, System.currentTimeMillis()), pkg);
         }
+        trimWhileHidden();   // after the reorder, so the row it keeps is the new one
     }
 
     @Override
@@ -2437,6 +2465,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         uiPaused = true;
         stopClock();
         unregisterTimeReceiver();
+        unregisterNetworkCallback();   // onResume registers again and refreshes
+        unregisterBtReceiver();
         uiHandler.removeCallbacks(slideshowTick);   // stop slideshow rotation while backgrounded
         cancelAndRestoreIdleHide();                 // restore UI instantly, cancel timer
         // v1.5.x: if the drawer is open when we pause, persist any in-progress
@@ -2674,6 +2704,38 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() / 2); }
         else if (level >= TRIM_MEMORY_BACKGROUND) { iconCache.trimToSize(iconCache.maxSize() * 3 / 4);
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() * 3 / 4); }
+        // No UI_HIDDEN case: onStop calls trimWhileHidden, see there.
+    }
+
+    /** Glass just left the screen (onStop). Give back what is quick to
+     *  rebuild: the round icons (only the settings lists use them, and they
+     *  reload from the disk cache) and every banner tile except the home
+     *  row's. The wallpaper and glass atlas stay, so the return to Home is
+     *  instant.
+     *  <p>This runs from onStop, not on TRIM_MEMORY_UI_HIDDEN: while the Home
+     *  button service is bound, Glass's process stays in the bound
+     *  foreground service state with another app in front, and
+     *  ActivityManager never sends UI_HIDDEN (seen on the API 34 emulator:
+     *  pendingUiClean stays true). The service also keeps the process
+     *  alive, so the higher trim levels may never come either. */
+    private void trimWhileHidden() {
+        LruCache<String, Bitmap> icons = iconCache;
+        if (icons != null) icons.evictAll();
+        trimBannersToHomeRow();
+    }
+
+    /** Drop every cached banner tile that the home row is not showing. */
+    private void trimBannersToHomeRow() {
+        LruCache<String, Bitmap> cache = bannerCache;
+        if (cache == null) return;
+        ArraySet<String> keep = new ArraySet<>();
+        RecyclingShelfView sv = shelf;
+        if (sv != null) {
+            for (int i = 0, n = sv.displayed.size(); i < n; i++) keep.add(sv.displayed.get(i).packageName);
+        }
+        for (String key : cache.snapshot().keySet()) {
+            if (!keep.contains(key)) cache.remove(key);
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) hideSystemUI(); }
@@ -3955,8 +4017,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void openNetSettings() {
         String[] actions = { Settings.ACTION_WIFI_SETTINGS, Settings.ACTION_WIRELESS_SETTINGS, Settings.ACTION_SETTINGS };
         for (String a : actions) {
-            try { startActivity(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            catch (Exception ignored) {}
+            if (startUsable(new Intent(a).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         showError(getString(R.string.toast_no_network_settings));
     }
@@ -4050,8 +4111,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private void launchFirst(java.util.List<Intent> chain) {
         for (Intent i : chain) {
-            try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return; }
-            catch (Exception ignored) {}
+            if (startUsable(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         showError(getString(R.string.toast_no_bluetooth_settings));
     }
@@ -4571,11 +4631,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             if (GlassPath.hideGlass()) return;
             View v = (View) cb;
-            v.getLocationOnScreen(loc);
+            unscaledLocationOnScreen(v, loc);
             int[] r = TvGlass.region(TvGlass.MATERIALS[TvGlass.MENU].source, screenW, screenH);
             float rw = r[2] - r[0], rh = r[3] - r[1];
             // On-screen box of the drawable (the view may be scaled while it
-            // pops in; sample what is under its unscaled box).
+            // pops in; sample what is under its unscaled box, so the pop-in
+            // bakes once).
             float fl = r[0] + (loc[0] + b.left) * rw / screenW;
             float ft = r[1] + (loc[1] + b.top) * rh / screenH;
             float fr = r[0] + (loc[0] + b.right) * rw / screenW;
@@ -4614,6 +4675,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             Rect b = getBounds();
             if (b.isEmpty()) outline.setEmpty();
             else outline.setRoundRect(b, radius);
+        }
+
+        /** Like {@link View#getLocationOnScreen} without any view's scale or
+         *  translation: the layout position (less parent scroll) plus the
+         *  window's own offset. Equal to it once the pop-in has finished. */
+        private void unscaledLocationOnScreen(View v, int[] out) {
+            int x = 0, y = 0;
+            View p = v;
+            while (true) {
+                x += p.getLeft();
+                y += p.getTop();
+                if (!(p.getParent() instanceof View)) break;
+                View parent = (View) p.getParent();
+                x -= parent.getScrollX();
+                y -= parent.getScrollY();
+                p = parent;
+            }
+            p.getLocationOnScreen(out);   // the window's offset; the decor view is never scaled
+            out[0] += x - p.getLeft();
+            out[1] += y - p.getTop();
         }
 
         @Override public boolean getPadding(Rect padding) { return slate.getPadding(padding); }
@@ -4758,18 +4839,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             stretchAnim.start();
         }
 
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every cell (they share the card size); rebuilt
-         *  when the card size or corner setting changes. */
+        /** One glow mask for every cell (they share the card size), or null
+         *  while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         // Any focus move in the window: into, within or out of the row (a
@@ -6051,12 +6124,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // logo with no card behind it has no surface to catch the light.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -6197,18 +6271,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         private final int[] plateLoc = new int[2];
         private final int[] plateLayerLoc = new int[2];
         private Bitmap plateFillFor;
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every drawer cell (they share the card size);
-         *  rebuilt when the card size or corner setting changes. */
+        /** One glow mask for every drawer cell (they share the card size), or
+         *  null while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         int     focusedIndex = 0;
@@ -7353,12 +7419,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // Glow (X6, as on the home row), card, then sheen.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -7971,8 +8038,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // ── Remote-key → app shortcut routing ────────────────────────────────
 
     /** Parse the persisted keymap once at startup. The pure-Java parsing
-     *  logic — including the "drop bindings whose keycode is no longer in
-     *  {@link #SHORTCUT_KEYCODES}" rule — lives in {@link KeymapStore},
+     *  logic, including dropping buttons that {@link RemoteButtons#isRemappable}
+     *  refuses and unknown action tokens, lives in {@link KeymapStore},
      *  which is JVM-testable. The activity owns the {@link SparseArray}
      *  destination and the {@code SharedPreferences} read; the parser
      *  pushes accepted entries through the {@code keyMap::put} method
@@ -7987,9 +8054,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (dropped) saveKeyMap();
     }
 
-    /** Write the keymap back to SharedPreferences. Called on every
-     *  configuration change (left/right cycle in the overlay) — the user
-     *  spec requires assignments to be saved instantly with no confirm.
+    /** Write the keymap back to SharedPreferences. Called whenever a
+     *  button's action changes on the Remote page, so it is saved at once
+     *  with no confirm.
      *
      *  Two array allocations per save (one int[], one String[]) feed the
      *  testable {@link KeymapStore#serializeKeyMap} signature. The save
@@ -8291,35 +8358,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return null;
     }
 
-    /** Keys the launcher must always handle itself — d-pad, confirm,
-     *  back/home, volume, power. Mapping any of these is silently
-     *  ignored so a misconfiguration can never lock the user out of
-     *  navigation.
-     *  KEYCODE_MENU is deliberately ABSENT — it's exposed as a mappable
-     *  slot in the config overlay, and the launcher never consumes it
-     *  itself, so users can repurpose it freely. */
-    private static boolean isCoreNavKey(int kc) {
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_BUTTON_B:
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_HOME:
-            case KeyEvent.KEYCODE_ESCAPE:
-            case KeyEvent.KEYCODE_VOLUME_UP:
-            case KeyEvent.KEYCODE_VOLUME_DOWN:
-            case KeyEvent.KEYCODE_VOLUME_MUTE:
-            case KeyEvent.KEYCODE_POWER:
-                return true;
-            default: return false;
-        }
-    }
-
     /** Activity-level key dispatch. Three responsibilities:
      *    1. While "Add a button" is open, it gets every key.
      *    2. Look up the keycode in the in-memory keyMap, on every Glass
@@ -8356,7 +8394,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
         // Remote buttons, before the settings sheet: they work there too.
         int kc = event.getKeyCode();
-        if (keyMap.size() > 0 && !isCoreNavKey(kc) && keyMap.get(kc) != null) {
+        if (keyMap.size() > 0 && keyMap.get(kc) != null && RemoteButtons.isRemappable(event)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (runRemoteButton(kc)) { remoteButtonTaken = kc; return true; }
             } else if (kc == remoteButtonTaken) {
@@ -8398,10 +8436,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 launchApp(app);
                 return true;
             }
-            // Mapped to an uninstalled package — clean up so the button
-            // does its own thing again.
-            keyMap.delete(keyCode);
-            saveKeyMap();
+            // Mapped to an uninstalled package: clean up so the button does
+            // its own thing again. Not while the app list is empty (still
+            // loading, or cleared by onTrimMemory): the app may be there.
+            if (!appList.isEmpty()) {
+                keyMap.delete(keyCode);
+                saveKeyMap();
+            }
             return false;
         }
         switch (value) {
@@ -8427,7 +8468,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 openInputs();
                 break;
             case RemoteButtons.SLEEP:
-                if (!HomeButtonService.sleepIfRunning()) showToast(getString(R.string.toast_sleep_needs_service));
+                // The row is hidden below Android 9, but a restored key map
+                // can still hold Sleep; the service can't help there.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
+                    showToast(getString(R.string.toast_sleep_needs_android_9));
+                } else if (!HomeButtonService.sleepIfRunning()) {
+                    showToast(getString(R.string.toast_sleep_needs_service_where));
+                }
                 break;
             case RemoteButtons.NONE:
             default:
@@ -8477,12 +8524,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     // ── Settings sheet ───────────────────────────────────────────────────
     //
-    // Full-height sheet on the right edge (see SettingsSheet), opened from
-    // the gear pill. Every page is built from current state by one of the
-    // settings*Page() methods below, so a page always shows live values.
-    // Hidden apps, button shortcuts and the slideshow folder list are pages
-    // of the same sheet. Pickers that leave the launcher (wallpaper image,
-    // backup file, Android settings) close the sheet first.
+    // Control Center and the full-screen Glass settings pages (see
+    // SettingsSheet), opened from the gear pill. Every page is built from
+    // current state by one of the settings*Page() methods below, so a page
+    // always shows live values. Hidden apps, the Remote page with its
+    // buttons, and the slideshow folder list are pages of the same sheet.
+    // Pickers that leave the launcher (wallpaper image, backup file, TV
+    // settings) close the sheet first.
 
     /** Show the shared dim backdrop if it isn't already visible. Idempotent,
      *  so moving between overlays keeps the dim level constant. */
@@ -8606,9 +8654,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             @Override public boolean canFrost() {
                 return !systemWallpaper && wallpaperCtl != null && hasBlurSource();
             }
-            @Override public Drawable textScrim() {
-                return new TextScrim(true, TvGlass.OVERLAY_DIM);
-            }
         };
     }
 
@@ -8659,7 +8704,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  page. */
     private SettingsSheet.Page settingsHomePage() {
         SettingsSheet.Page page = new SettingsSheet.Page("home",
-                getString(R.string.settings_title_cc), getString(R.string.settings_hint_grid), () -> {
+                getString(R.string.settings_title_cc), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>(controlCenterTiles());
             // The Glass icon as a white glyph like the panel's others, next
             // to Android's gear, so the two settings rows can't be mistaken
@@ -8790,11 +8835,25 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
+    /** Start {@code intent} when it leads to a real screen, by
+     *  {@link #canOpen}'s rule. False when nothing handles it, it is Google
+     *  TV's "no app can do that" placeholder, or it failed to start. */
+    private boolean startUsable(Intent intent) {
+        try {
+            ResolveInfo info = getPackageManager().resolveActivity(intent,
+                    PackageManager.MATCH_DEFAULT_ONLY);
+            if (info == null || info.activityInfo == null
+                    || !SettingsLinks.usable(info.activityInfo.packageName)) return false;
+            startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Open a system screen by action, or say it can't be opened. */
     private void openSettingsLink(String action, int failRes) {
-        try {
-            startActivity(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
+        if (!startUsable(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) {
             showError(getString(failRes));
         }
     }
@@ -8843,10 +8902,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     /** Redraw the open sheet when the Sleep timer's minutes left change, so
      *  the tile and the page count down. Rescheduled by each redraw; stops
-     *  with the timer or once the sheet is closed. */
+     *  with the timer or once the sheet is closed. Only the two pages that
+     *  show the time are redrawn, not whatever page is open by then. */
     private final Runnable sleepTimerRedraw = () -> {
         SettingsSheet sheet = settingsSheet;
-        if (!destroyed && sheet != null && sheet.isShowing()) refreshSettingsRows();
+        if (destroyed || sheet == null || !sheet.isShowing()) return;
+        String page = sheet.pageId();
+        if ("home".equals(page) || "sleep_timer".equals(page)) refreshSettingsRows();
     };
 
     private void scheduleSleepTimerRedraw(long due, long now) {
@@ -8857,11 +8919,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** The Sleep timer page: Off and the timer choices, the running one
-     *  checked, and the time left under them. OK sets it and goes back to
-     *  the Control Center, where the tile shows the time left. */
+     *  checked, and the time left under them. It opens on Off. OK sets it
+     *  and goes back to the Control Center, where the tile shows the time
+     *  left. */
     private SettingsSheet.Page settingsSleepTimerPage() {
-        SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer),
-                getString(R.string.settings_hint_choose), () -> {
+        SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int chosen = HomeButtonService.sleepTimerMinutes();
             long due = HomeButtonService.sleepTimerDueAt();
@@ -8882,7 +8944,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             return rows;
         });
-        page.initialKey = "timer:" + HomeButtonService.sleepTimerMinutes();
+        // Off is focused even while a timer runs (its choice keeps the
+        // check), so cancelling it from the tile is one press of OK.
+        page.initialKey = "timer:0";
         page.iconRes = R.drawable.ic_cc_sleep_timer;
         return page;
     }
@@ -8900,7 +8964,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void setSleepTimer(int minutes) {
         if (!HomeButtonService.setSleepTimer(minutes)) {
             // The service stopped while the page was open.
-            showToast(getString(R.string.toast_sleep_needs_service));
+            showToast(getString(R.string.toast_sleep_needs_service_where));
         }
         SettingsSheet sheet = settingsSheet;
         if (sheet != null && "sleep_timer".equals(sheet.pageId())) {
@@ -8915,7 +8979,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  names the pages use. TV settings and the version end the list. */
     private SettingsSheet.Page settingsRootPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("root",
-                getString(R.string.settings_title_main), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_main), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int hidden = hiddenAppsSorted().size();
             int buttons = assignedRemoteButtons().size();
@@ -8966,8 +9030,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     })
                     .iconRes(R.drawable.ic_btp_settings)
                     .gapBefore());
-            rows.add(SettingsSheet.Row.info("version",
-                    getString(R.string.settings_info_version, appVersionLabel())));
+            String version = appVersionName();
+            if (version != null) {
+                rows.add(SettingsSheet.Row.info("version",
+                        getString(R.string.settings_info_version, version)));
+            }
             return rows;
         });
         page.glyphFollowsFocus = true;
@@ -9005,8 +9072,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     private SettingsSheet.Page settingsInputsPage() {
-        return new SettingsSheet.Page("inputs", getString(R.string.cc_inputs),
-                getString(R.string.settings_hint_choose), () -> {
+        return new SettingsSheet.Page("inputs", getString(R.string.cc_inputs), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (AppInfo app : tvInputApps()) {
                 rows.add(new SettingsSheet.Row("input:" + app.packageName, app.label)
@@ -9031,18 +9097,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  standard one, skipping Google TV's placeholder ("You don't have an
      *  app that can do that", TCL), then the main Settings screen. */
     private void openAccessibilitySettings() {
-        PackageManager pm = getPackageManager();
         for (String action : SettingsLinks.ACCESSIBILITY_ACTIONS) {
-            Intent intent = new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            try {
-                ResolveInfo info = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
-                if (info == null || info.activityInfo == null
-                        || !SettingsLinks.usable(info.activityInfo.packageName)) continue;
-                startActivity(intent);
-                return;
-            } catch (Exception ignored) {
-                // Try the next one.
-            }
+            if (startUsable(new Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) return;
         }
         openSystemSettings();
     }
@@ -9059,7 +9115,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  setting: Off, then each color. */
     private SettingsSheet.Page settingsHomeScreenPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("home_screen",
-                getString(R.string.settings_title_home_screen), getString(R.string.settings_hint_adjust), () -> {
+                getString(R.string.settings_title_home_screen), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             // tvOS: the first group has no heading, so "Layout" isn't said twice.
             rows.add(new SettingsSheet.Row("home_layout", getString(R.string.settings_row_home_layout))
@@ -9111,7 +9167,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsWallpaperPage() {
         return new SettingsSheet.Page("wallpaper",
-                getString(R.string.settings_title_wallpaper), getString(R.string.settings_hint_adjust), () -> {
+                getString(R.string.settings_title_wallpaper), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int source = wallpaperSource();
             rows.add(new SettingsSheet.Row("source", getString(R.string.settings_row_wallpaper_source))
@@ -9161,7 +9217,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsFoldersPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("folders",
-                getString(R.string.settings_title_folders), getString(R.string.settings_hint_choose), () -> {
+                getString(R.string.settings_title_folders), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (int i = 0; i < folderPickerData.size(); i++) {
                 final int index = i;
@@ -9184,12 +9240,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  "Home opens all apps" moved to Remote. */
     private SettingsSheet.Page settingsAppsPage() {
         return new SettingsSheet.Page("apps",
-                getString(R.string.settings_title_apps), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_apps), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int hidden = hiddenAppsSorted().size();
             rows.add(pageRow("hidden", R.string.settings_row_manage_hidden,
                     getString(R.string.settings_desc_hidden_apps),
-                    hidden > 0 ? Integer.toString(hidden) : getString(R.string.settings_value_none),
+                    hidden > 0 ? getResources().getQuantityString(R.plurals.settings_value_hidden, hidden, hidden)
+                            : getString(R.string.settings_value_none),
                     SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsHiddenAppsPage())));
             rows.add(allAppsSortRow());
             return rows;
@@ -9198,7 +9255,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsHiddenAppsPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("hidden",
-                getString(R.string.settings_title_hidden), getString(R.string.settings_hint_unhide), () -> {
+                getString(R.string.settings_title_hidden), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (AppInfo app : hiddenAppsSorted()) {
                 rows.add(new SettingsSheet.Row("app:" + app.packageName, app.label)
@@ -9221,7 +9278,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  app), then the buttons that keep their jobs. */
     private SettingsSheet.Page settingsRemotePage() {
         return new SettingsSheet.Page("remote",
-                getString(R.string.settings_title_remote), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_remote), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             rows.add(SettingsSheet.Row.section("home_button",
                     getString(R.string.settings_section_home_button)));
@@ -9277,8 +9334,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** "Hold Home": the Quick bar (the hold-Home bar) or Android's recent
-     *  apps. It needs the Home button service; without it the row fades and
-     *  OK opens the Home button page. */
+     *  apps. It needs the Home button service running; when it is off or
+     *  stopped (TCL after an update) the row fades and OK opens the Home
+     *  button page, which offers Restart. Same test as Sleep. */
     private SettingsSheet.Row holdHomeRow() {
         boolean bar = holdHomeOn();
         SettingsSheet.Row row = new SettingsSheet.Row("hold_home", getString(R.string.settings_row_hold_home))
@@ -9287,7 +9345,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 .value(stepper(getString(bar ? R.string.settings_value_quick_bar
                         : R.string.settings_value_android_recents)), SettingsSheet.VALUE_ACCENT)
                 .onStep(direction -> toggleHoldHome());
-        if (!isHomeButtonServiceEnabled()) {
+        if (!HomeButtonService.isConnected()) {
             row.description(getString(R.string.settings_desc_needs_home_button))
                     .dimmed(true)
                     .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
@@ -9340,6 +9398,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private String remoteActionSentence(String value) {
         if (RemoteButtons.NONE.equals(value)) return getString(R.string.remote_row_none);
         if (RemoteButtons.SLEEP.equals(value)) return getString(R.string.remote_row_sleep);
+        if (RemoteButtons.QUICK_BAR.equals(value)) return getString(R.string.remote_row_quick_bar);
         return getString(R.string.remote_row_opens, remoteActionName(value));
     }
 
@@ -9347,8 +9406,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  the TV's, or an app. OK picks one and goes back to Remote buttons. */
     private SettingsSheet.Page settingsRemoteActionPage(int keyCode) {
         final String button = remoteButtonLabel(keyCode);
-        SettingsSheet.Page page = new SettingsSheet.Page("remote_action", button,
-                getString(R.string.settings_hint_choose), () -> {
+        SettingsSheet.Page page = new SettingsSheet.Page("remote_action", button, () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             String bound = keyMap.get(keyCode);
             rows.add(remoteActionRow(keyCode, null, R.string.remote_action_not_changed,
@@ -9478,15 +9536,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** "Works in any app" (off by default): assigned buttons open their app
-     *  from other apps too, through the Home button service. Without the
-     *  service the row says so, and OK opens the Home button page. */
+     *  from other apps too, through the Home button service. When it is off
+     *  or stopped the row says so, and OK opens the Home button page. */
     private SettingsSheet.Row shortcutsAnyAppRow() {
         boolean on = shortcutsAnyAppOn();
         SettingsSheet.Row row = onOffRow("shortcuts_any_app", R.string.settings_row_shortcuts_any_app,
                 on ? R.string.settings_desc_shortcuts_any_app_on
                    : R.string.settings_desc_shortcuts_any_app_off,
                 on, this::toggleShortcutsAnyApp).gapBefore();
-        if (!isHomeButtonServiceEnabled()) {
+        if (!HomeButtonService.isConnected()) {
             row.description(getString(R.string.settings_desc_needs_home_button))
                     .dimmed(true)
                     .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
@@ -9496,12 +9554,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private boolean shortcutsAnyAppOn() {
         return prefs.getBoolean(KEY_SHORTCUTS_ANY_APP, false);
-    }
-
-    /** The service needs to catch shortcut buttons: the setting is on and at
-     *  least one button is assigned. */
-    private boolean shortcutsAnyAppActive() {
-        return shortcutsAnyAppOn() && keyMap.size() > 0;
     }
 
     private void toggleShortcutsAnyApp() {
@@ -9515,7 +9567,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  Google TV Home. Was Default home & backup plus its Default home page. */
     private SettingsSheet.Page settingsDefaultHomePage() {
         return new SettingsSheet.Page("default_home",
-                getString(R.string.settings_title_default_home), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_default_home), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean active = !googleTvSetupRunning.get() && googleTvSetupStatus != null
                     && googleTvSetupStatus.state == GoogleTvSetup.State.ACTIVE;
@@ -9549,7 +9601,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Backup & restore: split from Default home & backup. */
     private SettingsSheet.Page settingsBackupPage() {
         return new SettingsSheet.Page("backup",
-                getString(R.string.settings_title_backup), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_backup), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             rows.add(new SettingsSheet.Row("backup", getString(R.string.settings_row_backup))
                     .description(getString(R.string.settings_desc_backup))
@@ -9572,7 +9624,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  behind a consent dialog on turn-on (Play requirement). */
     private SettingsSheet.Page settingsHomeButtonPage() {
         return new SettingsSheet.Page("home_button",
-                getString(R.string.settings_title_home_button), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_home_button), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean glassIsHome = glassIsDefaultHome();
             boolean enabled = isHomeButtonServiceEnabled();
@@ -9638,7 +9690,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** The service is doing real work when it is on AND Glass is not already
-     *  the default Home, hold-Home is on, or Button shortcuts work in any app. */
+     *  the default Home, or something else uses it ({@link #serviceInUse}). */
     private boolean homeButtonActive() {
         return homeButtonStatus() == HomeOverridePlan.Status.ON;
     }
@@ -9648,7 +9700,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private HomeOverridePlan.Status homeButtonStatus() {
         return HomeOverridePlan.status(isHomeButtonServiceEnabled(),
                 HomeButtonService.isConnected(), glassIsDefaultHome(), holdHomeOn(),
-                shortcutsAnyAppActive());
+                serviceInUse());
+    }
+
+    /** Besides Hold Home, what needs the Home button service with Glass as
+     *  the default Home: remote buttons with an action (TCL's app buttons
+     *  only reach Glass through it, and Works in any app), the Quick bar
+     *  and Sleep, and the Sleep timer on Android 9+. */
+    private boolean serviceInUse() {
+        return keyMap.size() > 0 || Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
     }
 
     /** The Hold Home setting, Quick bar (on, the default) or Android recents. The service
@@ -9734,20 +9794,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** Open the per-service accessibility screen (API 31+) so the user lands
-     *  on the Glass toggle directly; fall back to the general list. */
+     *  on the Glass toggle directly; fall back to the general list, also when
+     *  the details action only reaches Google TV's placeholder. */
     private void openHomeButtonAccessibilitySettings() {
         String component = new ComponentName(this, HomeButtonService.class).flattenToString();
-        try {
-            Bundle args = new Bundle();
-            args.putString(":settings:fragment_args_key", component);
-            Intent intent = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(":settings:fragment_args_key", component)
-                    .putExtra(":settings:show_fragment_args", args);
-            startActivity(intent);
-        } catch (Exception e) {
-            openAccessibilitySettings();
-        }
+        Bundle args = new Bundle();
+        args.putString(":settings:fragment_args_key", component);
+        Intent intent = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                .putExtra(":settings:fragment_args_key", component)
+                .putExtra(":settings:show_fragment_args", args);
+        if (!startUsable(intent)) openAccessibilitySettings();
     }
 
     private static int parseCount(String text) {
@@ -9772,12 +9829,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return text.toString();
     }
 
-    private static String durationLabel(int seconds) {
-        if (seconds <= 0) return "Off";
-        if (seconds < 60) return seconds + " sec";
-        if (seconds == 90) return "1.5 min";
-        if (seconds % 60 == 0) return (seconds / 60) + " min";
-        return seconds + " sec";
+    private String durationLabel(int seconds) {
+        if (seconds <= 0) return getString(R.string.settings_value_off);
+        if (seconds == 90) return getString(R.string.settings_duration_90_seconds);
+        if (seconds >= 60 && seconds % 60 == 0) {
+            return getResources().getQuantityString(R.plurals.settings_duration_minutes,
+                    seconds / 60, seconds / 60);
+        }
+        return getResources().getQuantityString(R.plurals.settings_duration_seconds, seconds, seconds);
     }
 
     private String changePictureLabel(int value) {
@@ -9798,13 +9857,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     @SuppressWarnings("deprecation")
-    private CharSequence appVersionLabel() {
+    private String appVersionName() {
         try {
             android.content.pm.PackageInfo info = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     ? getPackageManager().getPackageInfo(getPackageName(),
                             PackageManager.PackageInfoFlags.of(0))
                     : getPackageManager().getPackageInfo(getPackageName(), 0);
-            return getString(R.string.settings_footer_version, info.versionName);
+            return info.versionName;
         } catch (PackageManager.NameNotFoundException | RuntimeException e) {
             return null;
         }
@@ -10024,7 +10083,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         int title = result.success
                 ? (restore ? R.string.google_tv_restore_success_title
                            : R.string.google_tv_setup_success_title)
-                : R.string.google_tv_setup_failed_title;
+                : (restore ? R.string.google_tv_restore_failed_title
+                           : R.string.google_tv_setup_failed_title);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(result.message)
@@ -10147,7 +10207,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 getString(R.string.settings_row_bar_apps))
                 .description(getString(desc))
                 .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
-                .dimmed(!holdHomeOn() || !isHomeButtonServiceEnabled())
+                .dimmed(!holdHomeOn() || !HomeButtonService.isConnected())
                 .onStep(this::stepBarApps);
         return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
     }
@@ -10413,8 +10473,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  app provides one, else a generated tile (icon on a tinted rounded
      *  rect). Always returns a {@code BANNER_W × BANNER_H} bitmap (or null). */
     private Bitmap loadBannerBlocking(AppInfo app) {
-        return BannerArt.render(this, pm, app, customIconStore, customIconBackground,
+        Bitmap tile = BannerArt.render(this, pm, app, customIconStore, customIconBackground,
                 tileWpx, bannerHpx, tileCornerPx, density, freeFormTiles);
+        FocusGlow.prepareColor(tile);   // here on the worker, not in onDraw
+        return tile;
     }
 
     private void preWarmBanner(AppInfo app) {
@@ -10967,7 +11029,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 customIconBackground,
                 homeOpensAllApps,
                 allAppsSort,
-                prefs.getString(KEY_CUSTOM_NAMES, ""));
+                prefs.getString(KEY_CUSTOM_NAMES, ""),
+                holdHomeOn(),
+                barApps(),
+                shortcutsAnyAppOn());
         List<String> identities = new ArrayList<>(appList.size());
         for (int i = 0, n = appList.size(); i < n; i++) identities.add(appList.get(i).packageName);
         CustomIconStore store = customIconStore;
@@ -11124,6 +11189,18 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             wrapHomeRow = p.intVal(SettingsBackup.K_WRAP_HOME_ROW, wrapHomeRow ? 1 : 0) != 0;
             ed.putBoolean(KEY_WRAP_HOME_ROW, wrapHomeRow);
         }
+        if (p.has(SettingsBackup.K_HOLD_HOME)) {
+            ed.putBoolean(HoldHomePanel.KEY_HOLD_HOME, p.intVal(SettingsBackup.K_HOLD_HOME,
+                    holdHomeOn() ? 1 : 0) != 0);
+        }
+        if (p.has(SettingsBackup.K_BAR_APPS)) {
+            ed.putInt(AppUsage.KEY_BAR_APPS, AppUsage.sanitizeBar(
+                    p.intVal(SettingsBackup.K_BAR_APPS, barApps())));
+        }
+        if (p.has(SettingsBackup.K_SHORTCUTS_ANY_APP)) {
+            ed.putBoolean(KEY_SHORTCUTS_ANY_APP, p.intVal(SettingsBackup.K_SHORTCUTS_ANY_APP,
+                    shortcutsAnyAppOn() ? 1 : 0) != 0);
+        }
         ed.apply();
         if (p.has(SettingsBackup.K_SINGLE_ROW)) singleRow = restoredSingleRow;
         if (p.has(SettingsBackup.K_LAYOUT_COLUMNS)) layoutColumns = restoredColumns;
@@ -11162,9 +11239,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // Converge the on-disk order cache with the restored order.
         saveOrder();
         // A restored usage sort needs data for the next grid open, and the
-        // single row takes the read when it lands.
+        // single row takes the read when it lands. Hold Home and Quick bar
+        // apps can need it too.
         if (singleRow && AppUsage.sortNeedsUsage(allAppsSort)) rowSortChanged = true;
         refreshUsage();
+        // The Home button service reads the key map, Hold Home and Works in
+        // any app from prefs only when asked.
+        HomeButtonService.refreshIfRunning();
 
         if (applyClock) {
             clockMode = cm;
@@ -11180,7 +11261,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 TextView cv = clockView; if (cv != null) cv.setVisibility(View.GONE);
             }
         }
-        showToast(getString(R.string.toast_restore_done));
+        int buttons = assignedRemoteButtons().size();
+        showToast(buttons > 0
+                ? getResources().getQuantityString(R.plurals.toast_restore_done_buttons, buttons, buttons)
+                : getString(R.string.toast_restore_done));
         if (applyLayout && !destroyed) recreate();
     }
 
@@ -11943,9 +12027,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         timeReceiverRegistered = false;
     }
 
-    /** A remote button's name, as in "Netflix button": the colour keys,
+    /** A remote button's name, as in "Netflix button": the color keys,
      *  Menu and Subtitle from string resources, TCL's own codes on a TCL TV,
-     *  then Android's key name, then the number. */
+     *  then Android's key name, then "Button 285". */
     private String remoteButtonName(int keyCode) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_PROG_RED:    return getString(R.string.key_red);
@@ -11966,9 +12050,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return name != null ? name : getString(R.string.remote_button_number, keyCode);
     }
 
-    /** "Netflix button". */
+    /** "Netflix button", or "Button 285" for a button Android can't name. */
     private String remoteButtonLabel(int keyCode) {
-        return getString(R.string.settings_row_shortcut_button, remoteButtonName(keyCode));
+        String name = remoteButtonName(keyCode);
+        if (name.equals(getString(R.string.remote_button_number, keyCode))) return name;
+        return getString(R.string.settings_row_shortcut_button, name);
     }
 
     /** TCL's TVs: TCL as the maker or brand, or TCL Guard's Auto Launch
@@ -12023,7 +12109,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // The on-disk icon cache. Constructed BEFORE iconCache so the
         // icon-load executor tasks can read from / write to it. Owns
         // its own write executor; shut down in onDestroy().
-        iconDiskCache = new IconDiskCache(this);
+        iconDiskCache = new IconDiskCache(this, dp(ICON_DP));
         // The in-memory icon cache. Pure LRU, no create() fallback —
         // the disk lookup is performed inside {@link #loadIconBlocking}
         // on the iconExecutor's worker thread. Earlier drafts wired the

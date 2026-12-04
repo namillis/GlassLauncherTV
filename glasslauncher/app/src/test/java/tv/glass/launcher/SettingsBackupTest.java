@@ -21,7 +21,8 @@ public class SettingsBackupTest {
 
         SettingsBackup.Parsed parsed = SettingsBackup.parse(SettingsBackup.serialize(
                 "com.example", 4, "183=com.example", "com.hidden", 1,
-                6, 20, true, 0xFFFFFFFF, true, false, true, true, false, 0, customNames));
+                6, 20, true, 0xFFFFFFFF, true, false, true, true, false, 0, customNames,
+                true, 0, false));
 
         assertNotNull(parsed);
         assertEquals(names,
@@ -39,12 +40,16 @@ public class SettingsBackupTest {
         assertFalse(parsed.has(SettingsBackup.K_FAVORITES_BACKGROUND));
         assertFalse(parsed.has(SettingsBackup.K_SINGLE_ROW));
         assertFalse(parsed.has(SettingsBackup.K_WRAP_HOME_ROW));
+        assertFalse(parsed.has(SettingsBackup.K_HOLD_HOME));
+        assertFalse(parsed.has(SettingsBackup.K_BAR_APPS));
+        assertFalse(parsed.has(SettingsBackup.K_SHORTCUTS_ANY_APP));
         assertEquals("com.example", parsed.str(SettingsBackup.K_APP_ORDER));
     }
 
     @Test public void serialize_nullCustomNames_writesPresentEmptyField() {
         SettingsBackup.Parsed parsed = SettingsBackup.parse(SettingsBackup.serialize(
-                "", 1, "", "", 0, 6, 20, true, 0xFFFFFFFF, true, false, true, true, false, 0, null));
+                "", 1, "", "", 0, 6, 20, true, 0xFFFFFFFF, true, false, true, true, false, 0, null,
+                true, 0, false));
 
         assertNotNull(parsed);
         assertTrue(parsed.has(SettingsBackup.K_CUSTOM_NAMES));
@@ -54,7 +59,7 @@ public class SettingsBackupTest {
     @Test public void serializeAndParse_roundTripsLayoutOptions() {
         SettingsBackup.Parsed parsed = SettingsBackup.parse(SettingsBackup.serialize(
                 "", 4, "", "", 0, 4, 28, false, 0xFF00E5FF, false, true, false, false, true,
-                AppUsage.SORT_MOST_USED, ""));
+                AppUsage.SORT_MOST_USED, "", true, 0, false));
 
         assertNotNull(parsed);
         assertEquals(4, parsed.intVal(SettingsBackup.K_LAYOUT_COLUMNS, -1));
@@ -68,6 +73,27 @@ public class SettingsBackupTest {
         assertEquals(0, parsed.intVal(SettingsBackup.K_CUSTOM_ICON_BACKGROUND, -1));
         assertEquals(1, parsed.intVal(SettingsBackup.K_HOME_OPENS_ALL_APPS, -1));
         assertEquals(AppUsage.SORT_MOST_USED, parsed.intVal(SettingsBackup.K_ALL_APPS_SORT, -1));
+    }
+
+    @Test public void serializeAndParse_roundTripsRemoteSettings() {
+        SettingsBackup.Parsed parsed = SettingsBackup.parse(SettingsBackup.serialize(
+                "", 4, "183=@quick_bar", "", 0, 6, 20, true, 0xFFFFFFFF, true, false, true,
+                true, false, 0, "", false, AppUsage.BAR_MOST_USED, true));
+
+        assertNotNull(parsed);
+        assertEquals("hold_home_panel", SettingsBackup.K_HOLD_HOME);
+        assertEquals("hold_home_apps", SettingsBackup.K_BAR_APPS);
+        assertEquals("shortcuts_any_app", SettingsBackup.K_SHORTCUTS_ANY_APP);
+        assertEquals(0, parsed.intVal(SettingsBackup.K_HOLD_HOME, -1));
+        assertEquals(AppUsage.BAR_MOST_USED, parsed.intVal(SettingsBackup.K_BAR_APPS, -1));
+        assertEquals(1, parsed.intVal(SettingsBackup.K_SHORTCUTS_ANY_APP, -1));
+    }
+
+    @Test public void serialize_staysOnVersionTwo() {
+        String text = SettingsBackup.serialize("", 1, "", "", 0, 6, 20, true, 0xFFFFFFFF,
+                true, false, true, true, false, 0, "", true, 0, false);
+
+        assertTrue(text.startsWith("GLBK\t2\n"));
     }
 
     @Test public void parse_futureVersion_isRejected() {

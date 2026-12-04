@@ -198,10 +198,13 @@ final class HomeOverridePlan {
         return status(serviceEnabled, glassIsHome, holdPanelOn, false);
     }
 
-    /** As above, where Button shortcuts in any app also need the service. */
+    /** As above, where {@code otherUse} says something else needs the
+     *  service: remote buttons with an action, Works in any app, or Sleep and
+     *  the Sleep timer (Android 9+). The launcher passes all of them, so an
+     *  enabled service doing that work reads On, not Not needed. */
     static Status status(boolean serviceEnabled, boolean glassIsHome, boolean holdPanelOn,
-                         boolean shortcutsAnyApp) {
-        boolean needed = holdPanelOn || shortcutsAnyApp;
+                         boolean otherUse) {
+        boolean needed = holdPanelOn || otherUse;
         if (glassIsHome && !(serviceEnabled && needed)) return Status.ALREADY_HOME;
         return serviceEnabled ? Status.ON : Status.OFF;
     }
@@ -210,8 +213,8 @@ final class HomeOverridePlan {
      *  service connected. A service that would be On but isn't running is
      *  Stopped; when it isn't needed anyway, the status stays Not needed. */
     static Status status(boolean serviceEnabled, boolean serviceRunning, boolean glassIsHome,
-                         boolean holdPanelOn, boolean shortcutsAnyApp) {
-        Status s = status(serviceEnabled, glassIsHome, holdPanelOn, shortcutsAnyApp);
+                         boolean holdPanelOn, boolean otherUse) {
+        Status s = status(serviceEnabled, glassIsHome, holdPanelOn, otherUse);
         return s == Status.ON && !serviceRunning ? Status.STOPPED : s;
     }
 

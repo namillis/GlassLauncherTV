@@ -1,5 +1,6 @@
 package tv.glass.launcher;
 
+import android.view.InputDevice;
 import android.view.KeyEvent;
 
 import java.util.Locale;
@@ -23,9 +24,12 @@ final class RemoteButtons {
     /** The app grid. */
     static final String ALL_APPS = "@all_apps";
     /** The Quick bar, the hold-Home bar drawn by the Home button service;
-     *  without the service, on Glass, the Control Center. The token is the
-     *  bar's old name, kept so buttons set before the rename still work. */
-    static final String QUICK_BAR = "@control_center";
+     *  without the service, on Glass, the Control Center. */
+    static final String QUICK_BAR = "@quick_bar";
+    /** The Quick bar's token in pre-release 2.0 builds, from when the bar
+     *  was called the Control Center. {@link #upgrade} reads it as
+     *  {@link #QUICK_BAR}. */
+    static final String OLD_QUICK_BAR = "@control_center";
     /** Glass's Control Center, the corner panel on the home screen. */
     static final String CONTROL_CENTER = "@control_center_panel";
     /** The TV inputs page. */
@@ -71,13 +75,58 @@ final class RemoteButtons {
             case KeyEvent.KEYCODE_VOICE_ASSIST:
                 return true;
             default:
+                return isTextKey(keyCode);
+        }
+    }
+
+    /** Keys only a keyboard has, which type text: letters, space, Tab, Del,
+     *  punctuation and the number pad. They stay text, so typing in an app
+     *  never runs a button (with Works in any app on, the Home button
+     *  service sees every key). TV remotes don't have them. */
+    static boolean isTextKey(int keyCode) {
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_PERIOD) return true;
+        if (keyCode >= KeyEvent.KEYCODE_GRAVE && keyCode <= KeyEvent.KEYCODE_AT) return true;
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN) {
+            return true;
+        }
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_TAB:
+            case KeyEvent.KEYCODE_SPACE:
+            case KeyEvent.KEYCODE_DEL:
+            case KeyEvent.KEYCODE_FORWARD_DEL:
+            case KeyEvent.KEYCODE_PLUS:
+                return true;
+            default:
                 return false;
         }
+    }
+
+    /** Keys a TV remote shares with a keyboard: the number buttons, * and #.
+     *  Remappable from a remote, but not from a full keyboard, where they
+     *  type text. */
+    static boolean isSharedTypingKey(int keyCode) {
+        return keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_POUND;
     }
 
     /** A button the user can give a new action. */
     static boolean isRemappable(int keyCode) {
         return keyCode > KeyEvent.KEYCODE_UNKNOWN && !isProtected(keyCode);
+    }
+
+    /** As above for one press: a number key typed on a full keyboard is
+     *  text, not a remote button. The device is looked up only for those. */
+    static boolean isRemappable(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        if (!isRemappable(keyCode)) return false;
+        if (!isSharedTypingKey(keyCode)) return true;
+        InputDevice device = event.getDevice();
+        return device == null || device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+    }
+
+    /** A saved value in today's form: {@link #OLD_QUICK_BAR} becomes
+     *  {@link #QUICK_BAR}; anything else is returned as is. */
+    static String upgrade(String value) {
+        return OLD_QUICK_BAR.equals(value) ? QUICK_BAR : value;
     }
 
     /** One of the action tokens above (not an app). */
@@ -153,7 +202,7 @@ final class RemoteButtons {
      * for buttons {@link #commonName} doesn't cover: {@code "KEYCODE_TV_ZOOM_MODE"}
      * becomes {@code "TV zoom mode"}. Android returns just the number for
      * codes it doesn't know; then this returns null and the caller shows
-     * "Button 4062".
+     * "Button 285".
      */
     static String prettyKeyName(String keyCodeString) {
         if (keyCodeString == null || !keyCodeString.startsWith("KEYCODE_")) return null;
@@ -164,7 +213,14 @@ final class RemoteButtons {
             if (word.isEmpty()) continue;
             if (sb.length() > 0) sb.append(' ');
             String lower = word.toLowerCase(Locale.US);
-            sb.append("tv".equals(lower) ? "TV" : lower);
+            switch (lower) {
+                case "tv": case "hdmi": case "dvr": case "cc": case "3d":
+                    sb.append(word.toUpperCase(Locale.US));
+                    break;
+                default:
+                    sb.append(lower);
+                    break;
+            }
         }
         if (sb.length() == 0) return null;
         sb.setCharAt(0, Character.toUpperCase(sb.charAt(0)));

@@ -123,45 +123,57 @@ final class GoogleTvSetup {
         }
         List<String> commands = GoogleTvSetupPlan.setupCommands(currentHome,
                 before.googleTvLauncherInstalled, before.googleTvSetupInstalled);
-        String failure = execute(appContext, commands, true);
+        Failure failure = execute(appContext, commands, true);
         pauseForPackageManager();
         Status after = inspect(appContext);
         if (after.isActive()) {
-            return Result.success(
-                    "Glass Launcher is now the default Home app. The Google TV launcher "
-                            + "packages are disabled, and this should survive normal restarts.",
-                    after);
+            return Result.success(appContext.getString(R.string.google_tv_setup_success), after);
         }
-        if (failure != null) {
-            return Result.failure(failure + "\n\n" + verificationSummary(after), after);
-        }
-        return Result.failure(
-                "The commands completed, but Android did not confirm the full launcher takeover.\n\n"
-                        + verificationSummary(after), after);
+        return Result.failure(failureMessage(appContext, failure, after), after);
     }
 
     static Result restore(Context context) {
         Context appContext = context.getApplicationContext();
         Status before = inspect(appContext);
         if (!before.googleTvLauncherInstalled && !before.googleTvSetupInstalled) {
-            return Result.failure("No supported Google TV launcher packages were found on this device.", before);
+            return Result.failure(appContext.getString(R.string.google_tv_restore_not_found), before);
         }
         String currentHome = currentHomeComponent(appContext);
         SharedPreferences prefs = appContext.getSharedPreferences(SETUP_PREFS, Context.MODE_PRIVATE);
         String previousHome = prefs.getString(KEY_PREVIOUS_HOME, null);
         List<String> commands = GoogleTvSetupPlan.restoreCommands(currentHome,
                 before.googleTvLauncherInstalled, before.googleTvSetupInstalled, previousHome);
-        String failure = execute(appContext, commands, false);
+        Failure failure = execute(appContext, commands, false);
         pauseForPackageManager();
         Status after = inspect(appContext);
         if (failure == null && after.googlePackagesRestored()) {
             prefs.edit().remove(KEY_PREVIOUS_HOME).apply();
-            return Result.success(
-                    "Google TV Home is enabled again. Press Home and choose Google TV Home "
-                            + "if Android asks which launcher to use.", after);
+            return Result.success(appContext.getString(R.string.google_tv_restore_success), after);
         }
-        return Result.failure(
-                (failure != null ? failure + "\n\n" : "") + verificationSummary(after), after);
+        return Result.failure(failureMessage(appContext, failure, after), after);
+    }
+
+    /** Why a step failed: a plain sentence for the user, and what Android
+     *  reported (a command and its output, an exception), or null. */
+    private static final class Failure {
+        final int message;
+        final String detail;
+
+        Failure(int message, String detail) {
+            this.message = message;
+            this.detail = detail;
+        }
+    }
+
+    /** The plain sentence, then one details line with what Android reported
+     *  and the state Glass found afterwards. */
+    private static String failureMessage(Context context, Failure failure, Status after) {
+        String sentence = context.getString(failure != null ? failure.message
+                : R.string.google_tv_error_unconfirmed);
+        String status = statusDetails(context, after);
+        String detail = failure != null && failure.detail != null
+                ? failure.detail + "\n" + status : status;
+        return sentence + "\n\n" + context.getString(R.string.google_tv_details, detail);
     }
 
     /**
@@ -169,10 +181,9 @@ final class GoogleTvSetup {
      *                   whose best-effort steps may fail without failing setup.
      * @return the first required-command failure, or {@code null}.
      */
-    private static String execute(Context context, List<String> commands,
-                                  boolean setupSteps) {
+    private static Failure execute(Context context, List<String> commands,
+                                   boolean setupSteps) {
         try (Dadb dadb = connect(context)) {
-            String firstFailure = null;
             for (int i = 0; i < commands.size(); i++) {
                 String command = commands.get(i);
                 AdbShellResponse response = dadb.shell(command);
@@ -181,20 +192,17 @@ final class GoogleTvSetup {
                 if (!GoogleTvSetupPlan.responseLooksSuccessful(response.getExitCode(), output)
                         && !(setupSteps
                                 && GoogleTvSetupPlan.setupStepIsBestEffort(i, commands.size()))) {
-                    firstFailure = "Command failed: " + command
-                            + (output.isEmpty() ? "" : "\n" + output);
-                    break;
+                    return new Failure(R.string.google_tv_error_generic,
+                            command + (output.isEmpty() ? "" : "\n" + output));
                 }
             }
-            return firstFailure;
+            return null;
         } catch (ConnectException e) {
-            return "Could not connect to local ADB at 127.0.0.1:5555. Enable Network "
-                    + "debugging in Developer options, then try again.";
+            return new Failure(R.string.google_tv_error_connect, null);
         } catch (SocketTimeoutException e) {
-            return "ADB authorization timed out. Try again and accept the debugging "
-                    + "authorization prompt on the TV.";
+            return new Failure(R.string.google_tv_error_timeout, null);
         } catch (Exception e) {
-            return "ADB setup failed: " + usefulMessage(e);
+            return new Failure(R.string.google_tv_error_generic, usefulMessage(e));
         }
     }
 
@@ -223,17 +231,17 @@ final class GoogleTvSetup {
         }
     }
 
-    private static String verificationSummary(Status status) {
-        String home = status.homePackage == null ? "none" : status.homePackage;
-        return "Current Home: " + home
-                + "\nGoogle TV launcher: " + packageDescription(
-                        status.googleTvLauncherInstalled, status.googleTvLauncherEnabled)
-                + "\nGoogle TV setup: " + packageDescription(
-                        status.googleTvSetupInstalled, status.googleTvSetupEnabled);
+    private static String statusDetails(Context context, Status status) {
+        String home = status.homePackage == null
+                ? context.getString(R.string.google_tv_details_none) : status.homePackage;
+        return context.getString(R.string.google_tv_details_status, home,
+                packageDescription(context, status.googleTvLauncherInstalled, status.googleTvLauncherEnabled),
+                packageDescription(context, status.googleTvSetupInstalled, status.googleTvSetupEnabled));
     }
 
-    private static String packageDescription(boolean installed, boolean enabled) {
-        return !installed ? "not installed" : (enabled ? "enabled" : "disabled");
+    private static String packageDescription(Context context, boolean installed, boolean enabled) {
+        return context.getString(!installed ? R.string.google_tv_package_missing
+                : enabled ? R.string.google_tv_package_on : R.string.google_tv_package_off);
     }
 
     private static String currentHomeComponent(Context context) {
