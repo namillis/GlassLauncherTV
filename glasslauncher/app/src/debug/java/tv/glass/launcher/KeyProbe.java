@@ -67,7 +67,7 @@ final class KeyProbe {
         return true;
     }
 
-    /** A row on the Default home & backup page that opens the probe. */
+    /** A row at the end of the Remote page that opens the probe. */
     static SettingsSheet.Row settingsRow(Activity activity) {
         return new SettingsSheet.Row("key_probe", activity.getString(R.string.key_probe_title))
                 .description(activity.getString(R.string.key_probe_row_desc))

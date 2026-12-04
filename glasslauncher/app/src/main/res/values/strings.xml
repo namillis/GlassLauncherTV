@@ -34,7 +34,7 @@
     <string name="rename_save">Save</string>
     <string name="rename_reset">Reset name</string>
 
-    <!-- Remote buttons (Glass settings > Remote > Your buttons): any remote
+    <!-- Remote buttons (Glass settings > Remote): any remote
          button can open an app or a Glass or TV screen. -->
     <string name="remote_button_add">Add a button</string>
     <string name="remote_button_add_desc">Press any button, then choose what it does</string>
@@ -71,6 +71,8 @@
     <string name="toast_sleep_needs_service">Sleep needs Home button setup</string>
     <!-- Shown where no page opens next (a remote button set to Sleep). -->
     <string name="toast_sleep_needs_service_where">Sleep needs Home button setup. Find it in Glass settings → Default home</string>
+    <!-- A restored remote button set to Sleep, on Android 8. -->
+    <string name="toast_sleep_needs_android_9">Sleep needs Android 9 or newer</string>
 
     <!-- Settings sheet. Every row has a label and a one-line description;
          values show < > when Left/Right change them and › when OK opens a page.
@@ -201,11 +203,6 @@
     <!-- Hide apps when idle: "After 1 min". -->
     <string name="settings_value_after">After %1$s</string>
     <string name="settings_value_open">%1$s  ›</string>
-    <string name="settings_hint_grid">↑↓←→ Move  ·  OK Open  ·  Back</string>
-    <string name="settings_hint_open">↑↓ Move  ·  OK Open  ·  Back</string>
-    <string name="settings_hint_adjust">↑↓ Move  ·  ←→ Change  ·  OK Select  ·  Back</string>
-    <string name="settings_hint_choose">↑↓ Move  ·  OK Choose  ·  Back</string>
-    <string name="settings_hint_unhide">↑↓ Move  ·  OK Open  ·  Hold OK Unhide  ·  Back</string>
     <string name="settings_hidden_empty">No hidden apps. Hold OK on an app and choose Hide</string>
     <string name="settings_footer_apply_on_close">Layout changes apply when you close settings</string>
     <!-- %1$s is the version name, e.g. "2.0.0". -->
@@ -429,6 +426,10 @@
     <string name="toast_backup_saved">Settings backed up</string>
     <string name="toast_backup_failed">Couldn\'t save the backup</string>
     <string name="toast_restore_done">Settings restored</string>
+    <plurals name="toast_restore_done_buttons">
+        <item quantity="one">Settings restored with %d remote button</item>
+        <item quantity="other">Settings restored with %d remote buttons</item>
+    </plurals>
     <string name="toast_restore_failed">Couldn\'t read the backup file</string>
     <string name="toast_restore_invalid">This file isn\'t a Glass Launcher backup</string>
 

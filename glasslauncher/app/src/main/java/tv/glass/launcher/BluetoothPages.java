@@ -88,8 +88,7 @@ final class BluetoothPages {
         btSettingsScreen = host.hasBtSettingsScreen();
         deviceSettingsScreen = host.hasDeviceSettingsScreen();
         register();
-        SettingsSheet.Page page = new SettingsSheet.Page(PAGE_LIST, str(R.string.bt_title),
-                str(R.string.settings_hint_open), this::listRows);
+        SettingsSheet.Page page = new SettingsSheet.Page(PAGE_LIST, str(R.string.bt_title), this::listRows);
         page.iconRes = R.drawable.ic_bt;
         page.onLeave = () -> {
             stopDiscovery();
@@ -248,8 +247,7 @@ final class BluetoothPages {
         // connects audio or works with a device (S4).
         stopDiscovery();
         detail = d;
-        SettingsSheet.Page page = new SettingsSheet.Page(PAGE_DEVICE, nameOf(d),
-                str(R.string.settings_hint_open), () -> deviceRows(d));
+        SettingsSheet.Page page = new SettingsSheet.Page(PAGE_DEVICE, nameOf(d), () -> deviceRows(d));
         page.iconRes = iconFor(d);
         page.onLeave = () -> { if (sameDevice(detail, d)) detail = null; };
         host.sheet().push(page);

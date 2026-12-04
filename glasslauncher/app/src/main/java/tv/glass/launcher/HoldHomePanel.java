@@ -98,6 +98,9 @@ final class HoldHomePanel {
         /** Bring Glass forward; {@code request} is one of the OPEN_ values or null. */
         void openGlass(String request);
         void sleep();
+        /** The bar closed by itself after {@link HoldHomePanelModel#AUTO_HIDE_MS}
+         *  with no key, so the service can turn key filtering back off. */
+        void panelAutoHidden();
     }
 
     /** The running launcher, when there is one. */
@@ -142,9 +145,12 @@ final class HoldHomePanel {
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float density;
-    private final Runnable autoHide = this::hide;
+    private final Runnable autoHide = this::autoHideNow;
 
     private PanelView view;
+    /** {@link #view} is added to the window manager. Not isAttachedToWindow(),
+     *  which stays false until the first frame after addView. */
+    private boolean added;
     private boolean showing;
     private List<AppInfo> apps = Collections.emptyList();
     private List<HoldHomePanelModel.Item> items = Collections.emptyList();
@@ -171,6 +177,9 @@ final class HoldHomePanel {
 
     void show() {
         if (showing) return;
+        // A bar still fading out goes now; cancelling its fade also drops
+        // the end action that would otherwise remove the new bar.
+        removeView();
         try {
             InterFonts.init(service);
             Source src = current();
@@ -203,6 +212,7 @@ final class HoldHomePanel {
             lp.gravity = Gravity.BOTTOM;
             lp.setTitle(service.getString(R.string.settings_value_quick_bar));
             service.getSystemService(WindowManager.class).addView(view, lp);
+            added = true;
             showing = true;
             view.post(this::announceSelected);   // once the window is attached
             view.setAlpha(0f);
@@ -236,14 +246,23 @@ final class HoldHomePanel {
 
     private void removeView() {
         PanelView v = view;
+        boolean wasAdded = added;
         view = null;
+        added = false;
         if (v == null) return;
         try {
             v.animate().cancel();
-            if (v.isAttachedToWindow()) service.getSystemService(WindowManager.class).removeViewImmediate(v);
+            if (wasAdded) service.getSystemService(WindowManager.class).removeViewImmediate(v);
         } catch (RuntimeException e) {
             Log.w(TAG, "removeView", e);
         }
+    }
+
+    /** No key for {@link HoldHomePanelModel#AUTO_HIDE_MS}: close, and tell
+     *  the service, which only re-checks key filtering after its own keys. */
+    private void autoHideNow() {
+        hide();
+        actions.panelAutoHidden();
     }
 
     private void resetAutoHide() {

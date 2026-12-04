@@ -74,12 +74,8 @@ final class SettingsSheet {
         /** Whether that backdrop has anything to draw right now (false while
          *  Android draws the system wallpaper). Asked on every open. */
         boolean canFrost();
-        /** A background for white text that sits straight on the picture:
-         *  darkens it softly only where it is too bright. May return null. */
-        android.graphics.drawable.Drawable textScrim();
     }
 
-    static final int VALUE_PLAIN = 0;
     static final int VALUE_ACCENT = 1;
     static final int VALUE_OFF = 2;
     static final int VALUE_LINK = 3;
@@ -125,7 +121,6 @@ final class SettingsSheet {
     /** Fill when there is no blurred wallpaper to draw (system wallpaper,
      *  first run): opaque enough for white text on any picture. */
     private static final int CC_SOLID = 0xF0262629;
-    private static final int CC_BUTTON_LABEL_SHADOW = 0xA6000000;
 
     // ── Full-screen pages (S2B, S3C), design px ──────────────────────────
     private static final int FS_LIST_RIGHT = 1840;
@@ -154,8 +149,7 @@ final class SettingsSheet {
         final CharSequence label;
         CharSequence description;
         CharSequence value;
-        int valueStyle = VALUE_PLAIN;
-        int valueColor;
+        int valueStyle;
         boolean dimmed;
         boolean gapBefore;
         boolean info;
@@ -218,8 +212,6 @@ final class SettingsSheet {
         Row spoken(CharSequence text) { spoken = text; return this; }
         Row iconAlert(boolean alert) { iconAlert = alert; return this; }
         Row value(CharSequence text, int style) { value = text; valueStyle = style; return this; }
-        /** Kept for callers; values are gray, so a picked color no longer tints them. */
-        Row valueColor(int color) { valueColor = color; return this; }
         /** Show the value faded, for a setting that has no effect right now. */
         Row dimmed(boolean faded) { dimmed = faded; return this; }
         /** Extra space above the row, setting it apart from the list above
@@ -242,8 +234,6 @@ final class SettingsSheet {
     static final class Page {
         final String id;
         final CharSequence title;
-        /** Unused: settings screens have no key hints (S1B, S2B). */
-        final CharSequence hint;
         final Supplier<List<Row>> rows;
         Supplier<CharSequence> footer;
         String initialKey;
@@ -259,10 +249,9 @@ final class SettingsSheet {
          *  {@link #iconRes} (Glass settings, option B). */
         boolean glyphFollowsFocus;
 
-        Page(String id, CharSequence title, CharSequence hint, Supplier<List<Row>> rows) {
+        Page(String id, CharSequence title, Supplier<List<Row>> rows) {
             this.id = id;
             this.title = title;
-            this.hint = hint;
             this.rows = rows;
         }
 
@@ -446,7 +435,10 @@ final class SettingsSheet {
     }
 
     /** How long OK must be held on a row with a hold action; matches the
-     *  home tiles' long press. */
+     *  home tiles' hold OK (600 ms in LauncherActivity), so Hold OK feels the
+     *  same everywhere. Hold Home is shorter on purpose (see
+     *  HomeButtonService.LONG_PRESS_MS): it opens the Quick bar while Home is
+     *  still down, like tvOS. */
     static final long LONG_PRESS_MS = 600;
 
     /** OK went down on a row with a hold action and hasn't fired yet. */
@@ -471,14 +463,25 @@ final class SettingsSheet {
             }
             return true;
         }
-        if (event.getAction() == KeyEvent.ACTION_DOWN) return handleKey(keyCode);
-        return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        // A held OK or Back repeats (TCL remotes about 20 a second): only the
+        // first press counts, so one press opens or closes one page and flips
+        // a setting once. The arrows keep repeating.
+        if (ignoresRepeat(keyCode) && event.getRepeatCount() > 0) return true;
+        return handleKey(keyCode);
     }
 
     private static boolean isOkKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER
                 || keyCode == KeyEvent.KEYCODE_BUTTON_A;
+    }
+
+    /** OK and Back act once per press; their repeats are used up. */
+    static boolean ignoresRepeat(int keyCode) {
+        return isOkKey(keyCode)
+                || keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_ESCAPE;
     }
 
     private boolean selectedHasHoldAction() {
@@ -559,9 +562,6 @@ final class SettingsSheet {
         Entry top = top();
         return top != null ? top.page.title : null;
     }
-
-    /** Always null: settings screens show no key hints. */
-    CharSequence hintText() { return null; }
 
     CharSequence footerText() {
         return footer != null && footer.getVisibility() == View.VISIBLE ? footer.getText() : null;
@@ -926,7 +926,6 @@ final class SettingsSheet {
         RowViews v = new RowViews();
         TextView t = text(24, REGULAR);
         t.setTextColor(CC_MUTED);
-        t.setShadowLayer(px(4), 0, px(1), CC_BUTTON_LABEL_SHADOW);
         v.root = t;
         v.label = t;
         bind(v, row);
@@ -1069,10 +1068,8 @@ final class SettingsSheet {
         label.setGravity(Gravity.CENTER_HORIZONTAL);
         label.setIncludeFontPadding(false);
         label.setPadding(0, px(8), 0, 0);
-        // Names sit on the dimmed picture, not on glass. Over a bright
-        // picture a soft scrim darkens it behind them (Gabriel, round 4).
-        label.setShadowLayer(px(4), 0, px(1), CC_BUTTON_LABEL_SHADOW);
-        label.setBackground(host.textScrim());
+        // Names sit on the dimmed picture, plain white with no shadow or
+        // patch behind them, like All apps (PR #48).
         cell.addView(label, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 

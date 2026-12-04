@@ -18,7 +18,7 @@ import android.widget.TextView;
  * activity hands it every key first ({@link #onKey}), and the Home button
  * service hands it buttons the TV keeps from the window ({@link #onCaught}).
  *
- * <p>Back cancels. The arrows and OK do nothing here, and volume and power
+ * <p>Back cancels, and so do 30 seconds with no key. The arrows and OK do nothing here, and volume and power
  * go on to Android, so the buttons that keep their jobs keep them.
  */
 @SuppressLint("ViewConstructor")
@@ -96,10 +96,27 @@ final class RemoteCaptureView extends FrameLayout {
         setContentDescription(context.getString(R.string.remote_capture_prompt));
     }
 
+    /** With no key for this long, the prompt gives up and goes back to the
+     *  Remote page, so a remote with no free buttons can't leave it up. */
+    static final long IDLE_TIMEOUT_MS = 30_000L;
+
+    private final Runnable idleTimeout = () -> finish(-1);
+
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         requestFocus();
         announceForAccessibility(getContentDescription());
+        restartIdleTimeout();
+    }
+
+    @Override protected void onDetachedFromWindow() {
+        removeCallbacks(idleTimeout);
+        super.onDetachedFromWindow();
+    }
+
+    private void restartIdleTimeout() {
+        removeCallbacks(idleTimeout);
+        if (!done) postDelayed(idleTimeout, IDLE_TIMEOUT_MS);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -120,6 +137,7 @@ final class RemoteCaptureView extends FrameLayout {
     /** A key from the activity's dispatch. True when it is used up here. */
     boolean onKey(KeyEvent event) {
         if (done) return true;
+        restartIdleTimeout();
         int kc = event.getKeyCode();
         boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
         switch (kc) {
@@ -131,7 +149,7 @@ final class RemoteCaptureView extends FrameLayout {
             default:
                 break;
         }
-        if (RemoteButtons.isRemappable(kc)) {
+        if (RemoteButtons.isRemappable(event)) {
             if (down) {
                 if (event.getRepeatCount() == 0) downKey = kc;
             } else if (event.getAction() == KeyEvent.ACTION_UP && kc == downKey) {

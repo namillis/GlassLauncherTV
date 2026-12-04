@@ -248,6 +248,17 @@ public class HomeOverridePlanTest {
                 HomeOverridePlan.status(true, false, true, false, false));
     }
 
+    @Test public void status_onWhenButtonsOrSleepUseTheServiceWithHoldHomeOff() {
+        // ADB setup (Glass is Home), Hold Home set to Android recents, but
+        // remote buttons or Sleep still go through the running service.
+        assertEquals(HomeOverridePlan.Status.ON,
+                HomeOverridePlan.status(true, true, true, false, true));
+        assertEquals(HomeOverridePlan.Status.STOPPED,
+                HomeOverridePlan.status(true, false, true, false, true));
+        assertEquals(HomeOverridePlan.Status.ALREADY_HOME,
+                HomeOverridePlan.status(true, true, true, false, false));
+    }
+
     // --- TCL Auto Launch -------------------------------------------------------
 
     @Test public void tclAutoLaunch_rowOnlyWhenServiceOnAndNotAllowed() {
