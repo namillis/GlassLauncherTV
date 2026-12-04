@@ -34,8 +34,9 @@ import java.util.List;
  *
  * <h3>Cost</h3>
  * {@link #enumerate} is a single binder query, run once per app-list scan on
- * the background app executor (never the UI thread). There is no callback, no
- * polling, and no steady-state cost. The generated input tile is cached in the
+ * the background app executor (never the UI thread). {@link #watch} registers
+ * a callback that asks for a new scan when an input is added, removed or
+ * renamed; there is no polling. The generated input tile is cached in the
  * normal banner cache like any app tile.
  */
 final class TvInputs {
@@ -126,5 +127,41 @@ final class TvInputs {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    /**
+     * Call {@code onChange} on {@code handler}'s thread when an input is
+     * added, removed or updated (a rename). Connection-state changes are
+     * ignored: {@link #enumerate} doesn't depend on them. Returns the
+     * callback to pass to {@link #unwatch}, or {@code null} on a device
+     * without the TV Input Framework or on any failure.
+     */
+    static TvInputManager.TvInputCallback watch(Context ctx, Runnable onChange,
+                                                android.os.Handler handler) {
+        try {
+            TvInputManager tim =
+                    (TvInputManager) ctx.getSystemService(Context.TV_INPUT_SERVICE);
+            if (tim == null) return null;
+            TvInputManager.TvInputCallback cb = new TvInputManager.TvInputCallback() {
+                @Override public void onInputAdded(String inputId)   { onChange.run(); }
+                @Override public void onInputRemoved(String inputId) { onChange.run(); }
+                @Override public void onInputUpdated(String inputId) { onChange.run(); }
+                @Override public void onTvInputInfoUpdated(TvInputInfo info) { onChange.run(); }
+            };
+            tim.registerCallback(cb, handler);
+            return cb;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Undo {@link #watch}. Safe with {@code null}. */
+    static void unwatch(Context ctx, TvInputManager.TvInputCallback cb) {
+        if (cb == null) return;
+        try {
+            TvInputManager tim =
+                    (TvInputManager) ctx.getSystemService(Context.TV_INPUT_SERVICE);
+            if (tim != null) tim.unregisterCallback(cb);
+        } catch (Throwable ignored) { /* already gone */ }
     }
 }

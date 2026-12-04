@@ -436,4 +436,5 @@
     <!-- Wallpaper slideshow. -->
     <string name="toast_slideshow_need_permission">Photo access is needed to choose a folder</string>
     <string name="toast_slideshow_no_folders">No photo folders on this TV. Copy photos to it first</string>
+    <string name="toast_slideshow_no_pictures">No pictures in this folder</string>
 </resources>

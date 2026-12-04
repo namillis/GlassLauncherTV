@@ -47,13 +47,14 @@ final class AppLaunch {
             // Fall through to the slower paths, which have caught every
             // launch failure seen in production.
         }
-        // Resolve the canonical launch intent through PackageManager and
-        // override the component. Reached only when the platform rejected
-        // the direct intent (strict security policies, exotic ROMs).
+        // Resolve the current launch intent through PackageManager and use it
+        // as is. Reached when the direct intent failed, for example because
+        // an update renamed the activity app.component names (audit F2).
         try {
-            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(app.packageName);
+            android.content.pm.PackageManager pm = ctx.getPackageManager();
+            Intent i = pm.getLeanbackLaunchIntentForPackage(app.packageName);
+            if (i == null) i = pm.getLaunchIntentForPackage(app.packageName);
             if (i != null) {
-                i.setComponent(app.component);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 ctx.startActivity(i, anim);
                 return Result.OK;

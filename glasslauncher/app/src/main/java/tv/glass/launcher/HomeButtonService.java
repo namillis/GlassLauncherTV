@@ -207,6 +207,14 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         }
     };
 
+    /** The service can run without Glass's home screen (after an update),
+     *  so it installs the crash log too. Idempotent (audit F13). */
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        CrashLogger.install(this);
+    }
+
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();

@@ -276,6 +276,22 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // hot-path consumers (CellView icon delivery, package broadcast
     // refresh) live here.
     private final AtomicBoolean appsLoading     = new AtomicBoolean(false);
+    /** Set when {@link #loadApps} was asked to run while a scan was already
+     *  in flight. That scan may have queried PackageManager before the change
+     *  that asked for it (an install right after boot), so one more scan runs
+     *  when it finishes. */
+    private final AtomicBoolean rescanAfterScan = new AtomicBoolean(false);
+    /** Retries left after a scan that found no installed app; see
+     *  {@link AppInfo#isFailedScan}. Reset by every good scan. UI thread. */
+    private int failedScanRetries = FAILED_SCAN_MAX_RETRIES;
+    private static final int  FAILED_SCAN_MAX_RETRIES = 3;
+    private static final long FAILED_SCAN_RETRY_MS    = 3000L;
+    /** {@link SystemClock#elapsedRealtime} of the last good scan, 0 before
+     *  the first. {@link #rescanIfStale} re-runs the scan on resume when it is
+     *  older than {@link #SCAN_STALE_MS}, which also catches a missed
+     *  broadcast. UI thread. */
+    private long lastGoodScanAt = 0L;
+    private static final long SCAN_STALE_MS = 4L * 60 * 60 * 1000;
 
     private PackageManager      pm;
     /** Single shared {@link android.content.SharedPreferences} handle.
@@ -676,7 +692,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  from another app doesn't re-roll the wallpaper. */
     private boolean slideshowRestartApplied = false;
     /** Retry counter for MediaStore enumeration failures (e.g., device reboot
-     *  when MediaStore isn't ready yet). Capped at 3 retries to prevent
+     *  when MediaStore isn't ready yet). Capped at
+     *  {@link #SLIDESHOW_ENUM_MAX_RETRIES} retries to prevent
      *  infinite loops if MediaStore is genuinely broken. */
     private int slideshowEnumerationRetries = 0;
     /** Foreground-only rotation tick. Re-posted by itself; cancelled in
@@ -1307,13 +1324,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // would render in the OLD cached order for ~200 ms before the
         // PM-scan reconcile detects the order change and re-renders —
         // visible as a transient flicker after every reorder + reboot.
-        // Best-effort write on a background thread: appExecutor uses a
-        // DiscardPolicy, so a saturated (or shut-down) executor silently
-        // drops the task rather than throwing — the cache then converges
-        // on the next loadApps reconcile that detects the new order.
+        // Best-effort write on a background thread. A shut-down executor
+        // refuses it; the cache then converges on the next reconcile.
         final ArrayList<AppInfo> snapshot = new ArrayList<>(appList);
         final Context appCtx = getApplicationContext();
-        appExecutor.execute(() -> AppListCache.writeFileFromAppInfo(appCtx, snapshot));
+        try {
+            appExecutor.execute(() -> AppListCache.writeFileFromAppInfo(appCtx, snapshot));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { /* shut down */ }
     }
 
     /** Persist the home/drawer boundary. Cheap and synchronous — written only
@@ -2056,6 +2073,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // trace (no Crashlytics / Sentry / etc. — see CrashLogger javadoc).
         CrashLogger.install(this);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        appliedConfig = new Configuration(getResources().getConfiguration());
         DisplayMetrics dm = getResources().getDisplayMetrics();
         density = dm.density; screenW = dm.widthPixels; screenH = dm.heightPixels;
         TvGlassRim.backdrop = rimBackdrop;
@@ -2107,16 +2125,16 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     sheet.back();
                     return;
                 }
-                // 3. Context menu / reorder mode open → exit it. The context
+                // 2. Context menu / reorder mode open → exit it. The context
                 //    menu lives inside reorder mode in this design, so a
                 //    single exitReorderMode call hides both.
                 RecyclingShelfView s = shelf;
                 if (s != null && s.reorderMode) { s.exitReorderMode(false); return; }
-                // 3.5. App drawer open → exit its Move mode, else close it.
-                //      Lower priority than the overlays (which can sit on top
-                //      of the home screen) but it owns BACK whenever it is
-                //      visible. Mirrors the legacy key-event path handled by
-                //      the drawer cell's KEYCODE_BACK case.
+                // 3. App drawer open → exit its Move mode, else close it.
+                //    Lower priority than the overlays (which can sit on top
+                //    of the home screen) but it owns BACK whenever it is
+                //    visible. Mirrors the legacy key-event path handled by
+                //    the drawer cell's KEYCODE_BACK case.
                 AppDrawer dr = drawer;
                 if (dr != null && dr.getVisibility() == View.VISIBLE) {
                     if (dr.reorderMode) dr.exitReorderMode(false);
@@ -2173,6 +2191,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // shortcut-changed callback never arrived.
         if (PinnedShortcuts.pendingHomeIdentity != null) pkgChangedWhilePaused = true;
         if (pkgChangedWhilePaused) { pkgChangedWhilePaused = false; loadApps(); }
+        rescanIfStale();
         // v1.5.x: finish the drawer teardown deferred from onPause (see
         // drawerWasOpenAtPause). Done here, not in onPause, so the app-launch
         // transition animates from the drawer instead of a flashed home
@@ -2289,7 +2308,36 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 && (intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME);
-        if (alreadyOnHome && homeOpensAllApps) uiHandler.post(this::openAllAppsFromHomePress);
+        if (alreadyOnHome) uiHandler.post(this::homePressedOnHome);
+    }
+
+    /** Home while Glass is already in front (audit F7). Anything open on top
+     *  of the home row closes (Hold OK menu, Control Center, All apps, a move,
+     *  idle mode) and focus goes to the home row. Only a press on the home
+     *  row itself opens All apps, and only with "Home opens all apps" on. */
+    private void homePressedOnHome() {
+        RecyclingShelfView s = shelf; AppDrawer d = drawer; FrameLayout m = menuOverlay;
+        if (destroyed || s == null) return;
+        boolean closed = false;
+        if (m != null && m.getVisibility() == View.VISIBLE) { hideContextMenu(); closed = true; }
+        SettingsSheet cc = settingsSheet;
+        if (cc != null && cc.isShowing()) { hideSettingsPanel(); closed = true; }
+        if (d != null && d.getVisibility() == View.VISIBLE) {
+            closeDrawer();   // puts focus on the home row itself
+            scheduleIdleHide();
+            return;
+        }
+        if (s.reorderMode) { s.exitReorderMode(false); closed = true; }
+        if (idleHideActive) { cancelAndRestoreIdleHide(); closed = true; }
+        scheduleIdleHide();
+        if (!closed && s.hasFocus()) {
+            if (homeOpensAllApps) openAllAppsFromHomePress();
+            return;
+        }
+        s.post(() -> {
+            if (!destroyed && s.getVisibility() == View.VISIBLE)
+                s.requestFocusOnIndex(Math.max(0, s.focusedIndex));
+        });
     }
 
     /** Open what a hold-Home panel button asked for ({@link HoldHomePanel#EXTRA_OPEN}):
@@ -2753,9 +2801,22 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // some TV ROMs flashes the system home picker.
     }
 
+    /** The configuration the views were built for; see {@link #onConfigurationChanged}. */
+    private Configuration appliedConfig;
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        // Audit F8: menu rows and other text are set once in buildLayout, so a
+        // language or text-direction change rebuilds the activity. onPause
+        // saves the focused index and any drawer move before the rebuild.
+        int diff = appliedConfig != null ? appliedConfig.diff(newConfig) : 0;
+        appliedConfig = new Configuration(newConfig);
+        if ((diff & (ActivityInfo.CONFIG_LOCALE | ActivityInfo.CONFIG_LAYOUT_DIRECTION)) != 0) {
+            recreate();
+            return;
+        }
+        final int oldTileW = tileWpx, oldBannerH = bannerHpx;
         // Refresh display metrics. The activity declares configChanges so it
         // survives DPI/screen-size changes (HDMI swap on TV, system font scale
         // change, multi-window enter on tablet). Without this refresh, dp(...)
@@ -2765,6 +2826,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         screenW = dm.widthPixels;
         screenH = dm.heightPixels;
         computeTileDims();   // re-fit the selected column count to the new screen width
+        // Pooled home and All apps cells copy the tile size in their
+        // constructors, so a new size needs new cells. A density change
+        // already recreates (density isn't in configChanges); a resolution
+        // change at the same density lands here.
+        if (tileWpx != oldTileW || bannerHpx != oldBannerH) {
+            recreate();
+            return;
+        }
         // Forward the new screen size into the wallpaper controller so its
         // next decode caps to the new dimensions (e.g. HDMI swap on TV
         // changes both screenW and screenH).
@@ -3361,11 +3430,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         menuCol.addView(menuChangeIcon, itemLpChange);
         menuCol.addView(menuResetIcon, itemLpReset);
         menuCol.addView(menuRename, itemLpRename);
-        menuCol.addView(menuUninstall, itemLp);
         android.widget.LinearLayout.LayoutParams itemLp2 =
                 new android.widget.LinearLayout.LayoutParams(MP, WRAP);
         itemLp2.bottomMargin = rowGap;
+        // App info above Uninstall, so the red row is the last app action.
         menuCol.addView(menuAppInfo,   itemLp2);
+        menuCol.addView(menuUninstall, itemLp);
         menuCol.addView(menuMove,      new android.widget.LinearLayout.LayoutParams(MP, WRAP));
 
         menuOverlay.addView(menuCol, new FrameLayout.LayoutParams(WRAP, WRAP));
@@ -3444,7 +3514,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) menuOverlay.getLayoutParams();
         lp.leftMargin = menuX; lp.topMargin = menuY;
-        lp.gravity = Gravity.TOP | Gravity.START;
+        // LEFT, not START: menuX is a screen x, and in a right-to-left
+        // language START is the right edge, which ignores leftMargin (F10).
+        //noinspection RtlHardcoded
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
         menuOverlay.setLayoutParams(lp);
 
         // Pivot: anchor the scale-up at the edge facing the icon so the menu
@@ -3514,7 +3587,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private static final int[] MENU_ROWS = {
             RecyclingShelfView.MENU_HIDE, RecyclingShelfView.MENU_CHANGE_ICON,
             RecyclingShelfView.MENU_RESET_ICON, RecyclingShelfView.MENU_RENAME,
-            RecyclingShelfView.MENU_UNINSTALL, RecyclingShelfView.MENU_APP_INFO,
+            RecyclingShelfView.MENU_APP_INFO, RecyclingShelfView.MENU_UNINSTALL,
             RecyclingShelfView.MENU_MOVE };
 
     private View menuRowView(int row) {
@@ -3541,6 +3614,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (row != null && row.getVisibility() == View.VISIBLE) return MENU_ROWS[idx];
         }
         return cur;
+    }
+
+    /** First selection when Move is hidden: the row above Move, but never
+     *  Uninstall, so one OK on a fresh menu can't start an uninstall. */
+    private int menuStartWithoutMove() {
+        int sel = menuNavSel(RecyclingShelfView.MENU_MOVE, -1);
+        if (sel == RecyclingShelfView.MENU_UNINSTALL) {
+            int above = menuNavSel(sel, -1);
+            if (above != RecyclingShelfView.MENU_MOVE) sel = above;
+        }
+        return sel;
     }
 
     void updateMenuHighlight() {
@@ -3692,13 +3776,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return v;
     }
 
-    /** BT status pill (v2.3.0) — the leftmost toolbar pill, present only on
+    /** BT status pill — the leftmost toolbar pill, present only on
      *  devices with a Bluetooth radio. Same look and focus behaviour as
      *  {@link #buildNetBtn}. Icons are Material Symbols Rounded:
      *  "bluetooth_connected" when a device is connected, "bluetooth" when the
      *  adapter is on with nothing connected, "bluetooth_disabled" when it is
-     *  off. Short-press opens system Bluetooth settings via a fallback chain
-     *  ({@link #openBtSettings}); there is no in-launcher pairing UI. */
+     *  off. OK opens the Bluetooth page of the settings sheet
+     *  ({@link #onBtPillPressed}), which lists and pairs devices
+     *  ({@link BluetoothPages}). */
     private View buildBtBtn(int sz) {
         View v = new View(this) {
             private final Paint bgFocus = makeBgFocusPaint();
@@ -4710,7 +4795,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
         // Values are identifiers only. ensureMenuOverlay and menuNavSel define
         // the visible order: Hide, Change icon, optional Reset icon,
-        // Uninstall, App Info, Move.
+        // Rename, App info, Uninstall, Move.
         private static final int MENU_UNINSTALL   = 0;
         private static final int MENU_APP_INFO    = 1;
         private static final int MENU_MOVE        = 2;
@@ -4887,7 +4972,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 LauncherActivity.this.showContextMenu(cv);
                 if (usageSorted) {
                     // Move is hidden; start on the row above it instead.
-                    menuSelection = menuNavSel(MENU_MOVE, -1);
+                    menuSelection = LauncherActivity.this.menuStartWithoutMove();
                     LauncherActivity.this.updateMenuHighlight();
                 }
             }
@@ -5246,7 +5331,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
          *    its visual cue (the bounce that previously rode on the focus
          *    listener path). */
         void requestFocusOnIndex(int idx, boolean snap) {
-            if (displayed.isEmpty()) return;
+            if (displayed.isEmpty()) {
+                // Every app hidden: on cold start nothing would hold focus,
+                // so give it to the gear when nothing else has it.
+                View mb = mapperBtnView; FrameLayout r = root;
+                if (mb != null && r != null && r.findFocus() == null) mb.requestFocus();
+                return;
+            }
             int sz = displayed.size();
             boolean wrapped = false;
             if (snap || !wrapHomeRow) {
@@ -5649,15 +5740,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             private boolean suppressCenterUntilUp = false;
 
             private final Paint   phRing;
-            private final Paint   labelPaint;
             private final Paint   iconPaint;
-            private final TextPaint labelTp;
             private final int     bannerW;
             private final int     bannerH;
             private final float   bannerCorner;
             private final float   phStroke;
-            private final float   labelOffsetY;
-            private final float   labelMaxWInset;
             private final float   icyOffset;
             private final float   focusShadowZ;
             private final FocusSheen focusSheen;
@@ -5665,8 +5752,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             private Bitmap glowFor;
             private int glowColor;
             private final RectF   phRect       = new RectF();
-            private       String  labelStr     = "";
-            private       String  labelDisplay = "";
 
             // Pre-allocated focus-tween update listener — reused across every
             // focus animation so we don't churn a fresh lambda (with its
@@ -5683,8 +5768,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 bannerH        = bannerHpx;
                 bannerCorner   = tileCornerPx;
                 phStroke       = dp(1);
-                labelOffsetY   = bannerH / 2f + dp(16);  // label below the banner
-                labelMaxWInset = dp(6);
                 icyOffset      = At4kHomeLayout.centeredTop(cellH, bannerH) + bannerH / 2f;
                 focusShadowZ   = dp(FOCUS_SHADOW_Z_DP);
                 focusSheen     = new FocusSheen(bannerW, bannerH, bannerCorner, density);
@@ -5697,17 +5780,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 phRing.setStrokeWidth(phStroke);
 
                 iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-                labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                labelPaint.setColor(Color.WHITE);
-                labelPaint.setTextSize(dp(11));
-                labelPaint.setTypeface(InterFonts.semiBold());
-                labelPaint.setTextAlign(Paint.Align.CENTER);
-                labelPaint.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
-                labelPaint.setLetterSpacing(0.02f);
-
-
-                labelTp = new TextPaint(labelPaint);
 
                 setFocusable(true); setFocusableInTouchMode(true);
                 setClickable(true); setWillNotDraw(false);
@@ -6121,32 +6193,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             @Override public boolean iconTargetVisible() { return getVisibility() == View.VISIBLE; }
 
             void bind(AppInfo app, int index) {
-                boolean labelChanged = !app.label.equals(labelStr);
-                boundApp = app; boundIndex = index; labelStr = app.label;
+                boundApp = app; boundIndex = index;
                 setContentDescription(app.label);
-                if (labelChanged) {
-                    // Reuse the per-AppInfo memoised display label when one
-                    // sibling cell has already computed it. The width budget
-                    // (cell width − inset), the label text size, and the
-                    // typeface are constant for the activity's lifetime, so
-                    // the truncated string is byte-identical for every cell
-                    // that ever renders this app — only the first bind pays
-                    // the measure + (on overflow) the ellipsize allocation.
-                    // A recycled cell scrolling back onto an app it showed a
-                    // moment ago during a fling now reads the cache instead
-                    // of re-measuring + re-allocating on the scroll hot path.
-                    // {@link AppInfo#displayLabel} is cleared on a density /
-                    // font-scale change so the truncation stays correct.
-                    String disp = app.displayLabel;
-                    if (disp == null) {
-                        float maxW = bannerW - labelMaxWInset;
-                        disp = labelPaint.measureText(labelStr) > maxW
-                                ? TextUtils.ellipsize(labelStr, labelTp, maxW, TextUtils.TruncateAt.END).toString()
-                                : labelStr;
-                        app.displayLabel = disp;
-                    }
-                    labelDisplay = disp;
-                }
                 Bitmap cached = bannerCache != null ? bannerCache.get(app.packageName) : null;
                 if (cached != null) {
                     if (cached != iconBitmap) { iconBitmap = cached; invalidate(); }
@@ -6914,7 +6962,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 LauncherActivity.this.showContextMenu(cv);
                 if (usageSorted) {
                     // Move is hidden; start on the row above it instead.
-                    menuSelection = menuNavSel(RecyclingShelfView.MENU_MOVE, -1);
+                    menuSelection = menuStartWithoutMove();
                     updateMenuHighlight();
                 }
             }
@@ -7442,8 +7490,24 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
+    /** Re-run the app scan on resume when the last good one is hours old. */
+    private void rescanIfStale() {
+        if (lastGoodScanAt != 0L && !appsLoading.get()
+                && SystemClock.elapsedRealtime() - lastGoodScanAt > SCAN_STALE_MS) loadApps();
+    }
+
+    /** Clear {@link #appsLoading} and run the scan a refused
+     *  {@link #loadApps} call asked for, if any. Any thread. */
+    private void finishAppScan() {
+        appsLoading.set(false);
+        if (rescanAfterScan.getAndSet(false) && !destroyed) uiHandler.post(this::scheduleAppReload);
+    }
+
     private void loadApps() {
-        if (!appsLoading.compareAndSet(false, true)) return;
+        if (!appsLoading.compareAndSet(false, true)) {
+            rescanAfterScan.set(true);
+            return;
+        }
         // A5 fix: bail before any work if the activity was already torn
         // down. A package broadcast can post pkgReloadRunnable to the
         // shelf's looper just before {@link #onDestroy} nulls the shelf,
@@ -7507,7 +7571,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     // no-op for the lifetime of the activity. Reset the
                     // flag and bail; logcat surfaces the trace via the
                     // CrashLogger sink installed in onCreate.
-                    appsLoading.set(false);
+                    finishAppScan();
                     return;
                 }
                 if (destroyed) { appsLoading.set(false); return; }
@@ -7529,6 +7593,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         // before publishing fresh AppInfo objects so that scan
                         // can never revert the just-saved label.
                         applyCustomNames(freshFinal);
+                        // Audit F3: a scan with no installed app while we
+                        // have some is a failed query. Keep the list, the
+                        // hidden apps, the button bindings, the home-row
+                        // size and the cache, and try again shortly.
+                        if (AppInfo.isFailedScan(appList, freshFinal)) {
+                            if (failedScanRetries > 0) {
+                                failedScanRetries--;
+                                uiHandler.removeCallbacks(pkgReloadRunnable);
+                                uiHandler.postDelayed(pkgReloadRunnable, FAILED_SCAN_RETRY_MS);
+                            }
+                            return;
+                        }
+                        failedScanRetries = FAILED_SCAN_MAX_RETRIES;
+                        lastGoodScanAt = SystemClock.elapsedRealtime();
                         // Build the "fresh package set" exactly ONCE per
                         // reconcile and share it across the icon-cache
                         // invalidation, pruneHiddenApps, and pruneKeyMap
@@ -7564,14 +7642,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         // reconcile hasn't run yet by the time the user
                         // presses the dead-binding key.
                         pruneKeyMap(freshPkgs);
-                        boolean changed = freshFinal.size() != appList.size();
-                        if (!changed) {
-                            for (int i = 0; i < freshFinal.size(); i++) {
-                                if (!freshFinal.get(i).packageName.equals(appList.get(i).packageName)) {
-                                    changed = true; break;
-                                }
-                            }
-                        }
+                        // Audit F1/F2: a renamed app or a moved launch
+                        // activity also counts, so the cached name and
+                        // activity are replaced.
+                        boolean changed = !AppInfo.sameEntries(freshFinal, appList);
                         String justPinned = PinnedShortcuts.pendingHomeIdentity;
                         if (!changed && justPinned != null && freshPkgs.contains(justPinned)) {
                             PinnedShortcuts.pendingHomeIdentity = null;   // was already pinned
@@ -7674,10 +7748,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                                 appExecutor.execute(() ->
                                         AppListCache.writeFileFromAppInfo(appCtx, snapshot));
                             } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                                // Executor saturated by a rapid burst of
-                                // package broadcasts. The cache stays at
-                                // its previous-known-good content; the
-                                // next loadApps reconcile will retry.
+                                // Executor shut down. The cache keeps its
+                                // last good content.
                             }
                         } else {
                             // A8 fix: appList content matches but the
@@ -7765,23 +7837,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                             }
                         }
                     } finally {
-                        appsLoading.set(false);
+                        finishAppScan();
                     }
                 });
             });
         } catch (java.util.concurrent.RejectedExecutionException e) {
-            // A4 fix: the executor refused this task — most likely because
-            // a package broadcast already had one queued in the bounded
-            // ArrayBlockingQueue(1) when {@link #onCreate}'s synchronous
-            // call landed. Pre-1.4.x just dropped the request and never
-            // reconciled, leaving the cache pre-paint's null-{@code ri}
-            // AppInfos in place for the rest of the session — every icon
-            // load took the slower PM-binder fallback. Schedule a retry
-            // 400 ms out (matches the package-broadcast debounce) so the
-            // executor has time to drain its existing task before we
-            // re-submit. Bounded by the {@code appsLoading} compareAndSet
-            // gate at the top of {@link #loadApps} so retries can't
-            // pile up.
+            // The executor's queue is unbounded, so it refuses a task only
+            // after shutdown. Kept as a guard: clear the flag and retry
+            // 400 ms out (the package-broadcast debounce); loadApps returns
+            // at its destroyed check if the activity is gone.
             appsLoading.set(false);
             // Reuse the cached {@link #pkgReloadRunnable}. Same effect
             // as a fresh {@code this::loadApps} method-reference, plus
@@ -8055,33 +8119,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         for (int i = 0, n = apps.size(); i < n; i++) applyCustomName(apps.get(i));
     }
 
-    /** Drop hidden-set entries whose package is no longer installed.
-     *  Called from loadApps once the fresh appList is known. O(N + M)
-     *  via a single ArraySet pass over fresh package names; the prior
-     *  nested loop was O(N · M) and quadratic when many apps were
-     *  hidden — fine in practice but trivially fixed. */
-    /** Mirror of {@link #pruneHiddenApps} for the remote-key shortcut
-     *  map. Uninstalled-package bindings persist in {@link #keyMap}
-     *  until the user actually presses the bound key — at which point
-     *  {@link #dispatchKeyEvent}'s "Mapped to an uninstalled package"
-     *  branch cleans up lazily. The lazy cleanup works for the press
-     *  path, but it leaves the keymap settings UI showing the raw
-     *  package name on the slot row (instead of "Not assigned") for
-     *  every binding pointing at an uninstalled app.
-     *
-     *  <p>Eager cleanup on every {@link #loadApps()} reconcile keeps
-     *  the slot list visually correct without user action. Iterates
-     *  the SparseArray in reverse so the {@code removeAt} indices
-     *  stay valid; calls {@link #saveKeyMap()} at most once per
-     *  reconcile no matter how many entries dropped.
-     *
-     *  <p>Cheap on warm runs: one ArraySet contains() check per
-     *  assigned button, a handful at most. Accepts the freshly-built package set
-     *  from the reconcile body so the v1.4.x first cut's separate-
-     *  ArraySet allocations (three sets built from the same data on
-     *  every reconcile — see the v1.4.x reconcile body comment) are
-     *  collapsed to a single shared instance.
-     */
+    /** Drop remote-button app bindings whose package is no longer installed,
+     *  so the Button shortcuts page shows "Not assigned" instead of a raw
+     *  package name. Runs on every good {@link #loadApps()} reconcile (a
+     *  failed scan skips it, see {@link AppInfo#isFailedScan}); a press on
+     *  a binding the reconcile hasn't caught yet is cleaned up by
+     *  {@link #runRemoteButton}. Action bindings are kept. Iterates the
+     *  SparseArray in reverse so the {@code removeAt} indices stay valid,
+     *  and saves at most once. {@code installedPkgs} is the reconcile's
+     *  shared set of fresh package names. */
     private void pruneKeyMap(ArraySet<String> installedPkgs) {
         if (keyMap.size() == 0) return;
         if (installedPkgs == null) return;
@@ -8097,6 +8143,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (changed) saveKeyMap();
     }
 
+    /** Drop hidden-set entries whose package is no longer installed.
+     *  Called from loadApps once the fresh appList is known (not after a
+     *  failed scan). O(N + M) via the reconcile's shared set of fresh
+     *  package names. */
     private void pruneHiddenApps(ArraySet<String> installedPkgs) {
         if (hiddenApps.isEmpty()) return;
         if (installedPkgs == null) return;
@@ -10589,6 +10639,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             is24Hour = detected;
             clockFmt.reset(); // force repaint with new hour format
         }
+        // Audit F4: a zone change is made in TV settings, which pauses Glass,
+        // so timeReceiver (off while paused) misses it. Pick it up here.
+        java.util.TimeZone zone = java.util.TimeZone.getDefault();
+        if (clockFmt.zoneDiffers(zone)) {
+            clockFmt.setTimeZone(zone);
+            clockFmt.reset();
+        }
         if (!showClock) {
             // Toggle is off: ensure the pill is hidden and no tick is
             // scheduled. tickClock would short-circuit anyway, but dropping
@@ -11387,19 +11444,28 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Show an image right away when the slideshow is first switched on. */
     private void kickSlideshowNow() {
         if (slideshowFolderUri == null) return;
-        if (slideshowImages == null) enumerateSlideshowAsync(this::applyCurrentSlideshowImage);
-        else                         applyCurrentSlideshowImage();
+        if (slideshowImages == null) enumerateSlideshowAsync(this::applyFirstSlideshowImage);
+        else                         applyFirstSlideshowImage();
+    }
+
+    /** {@link #applyCurrentSlideshowImage}, or say so when the folder the
+     *  user just chose has no pictures, instead of silently keeping the old
+     *  wallpaper. */
+    private void applyFirstSlideshowImage() {
+        String[] imgs = slideshowImages;
+        if (imgs != null && imgs.length == 0 && !systemWallpaper) {
+            showError(getString(R.string.toast_slideshow_no_pictures));
+            return;
+        }
+        applyCurrentSlideshowImage();
     }
 
     /** Enumerate the folder's images on a dedicated one-shot thread, then run
      *  {@code onReady} on the UI thread. No-op if no folder is set.
-     *  <p>Deliberately NOT on {@link #appExecutor}: that single-thread executor
-     *  has a 1-deep queue and a {@code DiscardPolicy}, so a slideshow scan
-     *  submitted during the cold-start app scan would be silently dropped —
-     *  leaving {@code slideshowImages} null forever and the rotation / each-
-     *  restart change dead until a manual folder re-pick. A short-lived thread
-     *  (the same pattern as the folder-picker scan) always runs, costs nothing
-     *  once it exits, and never contends with the app scan. */
+     *  <p>Deliberately NOT on {@link #appExecutor}: a slideshow scan queued
+     *  there would wait behind the cold-start app scan. A short-lived thread
+     *  (the same pattern as the folder-picker scan) starts at once, costs
+     *  nothing once it exits, and never contends with the app scan. */
     private void enumerateSlideshowAsync(Runnable onReady) {
         final String folder = slideshowFolderUri;
         final long seed = slideshowSeed;
@@ -11673,6 +11739,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 || idleHideSec <= 0 || anyOverlayLogicallyOpen()) {
             return;
         }
+        if (idleHideHeldOff()) {
+            scheduleIdleHide();   // try again after another full timeout
+            return;
+        }
         AppDrawer d = drawer;
         if (d != null && d.getVisibility() == View.VISIBLE) {
             if (d.closing) {
@@ -11681,13 +11751,23 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             closeDrawer(() -> {
                 if (generation == idleHideGeneration && !destroyed && !uiPaused
-                        && idleHideSec > 0 && !anyOverlayLogicallyOpen()) {
+                        && idleHideSec > 0 && !anyOverlayLogicallyOpen() && !idleHideHeldOff()) {
                     applyIdleHide(true);
                 }
             });
             return;
         }
         applyIdleHide(true);
+    }
+
+    /** Audit F12: idle mode waits while a move, the Hold OK menu or the
+     *  rename dialog is open. It doesn't fade the menu, a drawer move would
+     *  be dropped by the drawer close, and keys typed in the dialog never
+     *  re-arm the timer. */
+    private boolean idleHideHeldOff() {
+        RecyclingShelfView s = shelf; AppDrawer d = drawer; FrameLayout m = menuOverlay;
+        return (s != null && s.reorderMode) || (d != null && d.reorderMode)
+                || renameDialog != null || (m != null && m.getVisibility() == View.VISIBLE);
     }
 
     /** (Re)arm the idle-hide timer. Safe to call on every key press —
@@ -11884,6 +11964,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherApps launcherApps = getSystemService(LauncherApps.class);
             if (launcherApps != null) launcherApps.registerCallback(shortcutCallback, uiHandler);
         } catch (RuntimeException ignored) { /* shortcuts then refresh on the next resume */ }
+        // HDMI and other inputs that appear, go away or are renamed (audit F15).
+        if (tvInputCallback == null)
+            tvInputCallback = TvInputs.watch(this, this::scheduleAppReload, uiHandler);
     }
 
     private void unregisterPkgReceiver() {
@@ -11897,7 +11980,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherApps launcherApps = getSystemService(LauncherApps.class);
             if (launcherApps != null) launcherApps.unregisterCallback(shortcutCallback);
         } catch (RuntimeException ignored) { }
+        TvInputs.unwatch(this, tvInputCallback);
+        tvInputCallback = null;
     }
+
+    /** Registered by {@link #registerPkgReceiver}; null when none. */
+    private android.media.tv.TvInputManager.TvInputCallback tvInputCallback;
 
     /** Register {@link #timeReceiver} for the system's clock-change
      *  broadcasts. Idempotent — the registered flag prevents double
@@ -12108,8 +12196,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // meant the thread, once spawned, lived forever even though
         // it's idle for 99.99 % of the session. 30 s + core-thread-
         // timeout matches the icon executor's discipline.
+        // Unbounded queue (audit F6): the tasks are one scan and a few small
+        // cache writes, and a dropped scan would leave appsLoading set for
+        // the rest of the session. Every execute() still catches
+        // RejectedExecutionException for the post-shutdown case.
         ThreadPoolExecutor app = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.DiscardPolicy());
+                new java.util.concurrent.LinkedBlockingQueue<>());
         app.allowCoreThreadTimeOut(true);
         appExecutor = app;
 
