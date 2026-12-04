@@ -3,22 +3,18 @@
     <string name="app_name">Glass Launcher</string>
 
     <!-- Accessibility / TalkBack content descriptions for non-text UI -->
-    <string name="cd_app_shelf">App shelf</string>
-    <string name="cd_app_drawer">App drawer</string>
+    <string name="cd_app_shelf">Favorites</string>
+    <string name="cd_app_drawer">All apps</string>
     <string name="cd_clock">Current time</string>
-    <!-- Gear toolbar pill (v1.3.0). Short-press opens the unified
-         settings panel; long-press opens system Settings directly.
-         Replaced the v1.2.x wallpaper pill and standalone remap-remote
-         pill — the wallpaper / remap-remote actions now live as rows
-         inside the panel and TalkBack reads each row's visible label
-         directly (no separate contentDescription needed). -->
-    <string name="cd_settings">Settings</string>
+    <!-- The gear in the clock bubble: OK opens Control Center, holding OK
+         opens TV settings. -->
+    <string name="cd_settings">Control Center</string>
     <string name="cd_network_lost">No network connection</string>
     <string name="cd_uninstall_app">Uninstall app</string>
     <string name="cd_remove_shortcut">Remove shortcut</string>
-    <string name="cd_open_app_info">Open app info in system settings</string>
-    <string name="cd_move_app_position">Move app position</string>
-    <string name="cd_hide_app">Hide app from shelf</string>
+    <string name="cd_open_app_info">App info</string>
+    <string name="cd_move_app_position">Move app</string>
+    <string name="cd_hide_app">Hide app</string>
     <string name="cd_change_app_icon">Choose a custom icon</string>
     <string name="cd_reset_app_icon">Restore the original icon</string>
     <string name="cd_rename_app">Rename app or input</string>
@@ -27,7 +23,7 @@
          glyph is a Unicode symbol drawn inline with the visible label. -->
     <string name="menu_uninstall">\u2715  Uninstall</string>
     <string name="menu_remove_shortcut">\u2715  Remove</string>
-    <string name="menu_app_info">\u24D8  App Info</string>
+    <string name="menu_app_info">\u24D8  App info</string>
     <string name="menu_move">\u21D4  Move</string>
     <string name="menu_hide">\u2298  Hide</string>
     <string name="menu_change_icon">\u25A3  Change icon</string>
@@ -42,13 +38,14 @@
          button can open an app or a Glass or TV screen. -->
     <string name="remote_button_add">Add a button</string>
     <string name="remote_button_add_desc">Press any button, then choose what it does</string>
-    <string name="remote_button_cant_change">Volume, mic and power buttons can\'t be changed</string>
+    <!-- The buttons RemoteButtons.isProtected keeps. -->
+    <string name="remote_button_cant_change">The arrows, OK, Back, Home, volume, mute, mic and power can\'t be changed</string>
     <!-- A button Android has no name for, by its key code. -->
     <string name="remote_button_number">Button %1$d</string>
     <string name="remote_capture_prompt">Press a button on your remote</string>
     <string name="remote_capture_cancel">Back cancels</string>
-    <string name="remote_capture_kept">The arrows, OK, Back, Home, volume, mic and power keep their jobs</string>
-    <string name="remote_capture_needs_service">Some buttons reach Glass only with the Home button on</string>
+    <string name="remote_capture_kept">The arrows, OK, Back, Home, volume, mute, mic and power keep their jobs</string>
+    <string name="remote_capture_needs_service">Some buttons reach Glass only after Home button setup</string>
     <string name="remote_action_not_changed">Not changed</string>
     <string name="remote_action_none">Do nothing</string>
     <string name="remote_action_home">Glass home</string>
@@ -62,15 +59,19 @@
     <string name="remote_desc_none">%1$s does nothing</string>
     <!-- "Netflix button opens Nuvio". -->
     <string name="remote_desc_opens">%1$s opens %2$s</string>
-    <string name="remote_desc_control_center">%1$s opens the Control Center: Wi-Fi, Bluetooth, sleep and settings</string>
+    <string name="remote_desc_control_center">%1$s opens Control Center: Wi-Fi, Bluetooth, sleep and settings</string>
     <string name="remote_desc_quick_bar">%1$s shows your apps and quick buttons, like holding Home</string>
     <string name="remote_desc_sleep">%1$s puts the TV to sleep</string>
-    <string name="remote_desc_needs_service">Needs the Home button</string>
-    <!-- A button's row on Remote buttons. -->
+    <string name="remote_desc_needs_service">Needs Home button setup</string>
+    <!-- A button's row on Remote. -->
     <string name="remote_row_opens">Opens %1$s</string>
+    <string name="remote_row_quick_bar">Shows the Quick bar</string>
     <string name="remote_row_none">Does nothing</string>
     <string name="remote_row_sleep">Puts the TV to sleep</string>
-    <string name="toast_sleep_needs_service">Sleep needs the Home button</string>
+    <string name="toast_sleep_needs_service">Sleep needs Home button setup</string>
+    <!-- Shown where no page opens next (a remote button set to Sleep). -->
+    <string name="toast_sleep_needs_service_where">Sleep needs Home button setup. Find it in Glass settings → Default home</string>
+    <!-- A restored remote button set to Sleep, on Android 8. -->
     <string name="toast_sleep_needs_android_9">Sleep needs Android 9 or newer</string>
 
     <!-- Settings sheet. Every row has a label and a one-line description;
@@ -86,7 +87,7 @@
     <string name="settings_row_remote_menu">Remote</string>
     <string name="settings_row_default_home_menu">Default home</string>
     <string name="settings_row_backup_menu">Backup &amp; restore</string>
-    <string name="settings_desc_tv_settings">Network, picture, sound, accounts and more, in Android\'s settings</string>
+    <string name="settings_desc_tv_settings">Network, picture, sound, accounts and more</string>
     <!-- A category's contents on Glass settings, between other row names. -->
     <string name="settings_contents_picture_or_folder">Picture or folder</string>
     <plurals name="settings_value_hidden">
@@ -139,14 +140,14 @@
     <string name="settings_row_launcher_activate">Set up as Home</string>
     <string name="settings_row_launcher_restore">Restore Google TV Home</string>
     <string name="settings_desc_layout_columns">Apps in each row of the home screen and grid</string>
-    <string name="settings_desc_card_corner">How rounded the app tiles are</string>
+    <string name="settings_desc_card_corner">How rounded the app icons are</string>
     <string name="settings_desc_focus_outline">Outline around the selected app. Off, or pick its color</string>
     <string name="settings_desc_home_layout_grid">Favorites on top, all apps one press down</string>
     <string name="settings_desc_home_layout_single">Every app on one row, no grid</string>
     <string name="settings_desc_favorites_background">Glass bar behind the favorites row</string>
     <string name="settings_desc_custom_icon_background">Dark tile behind custom icons that have see-through parts</string>
     <string name="settings_desc_wrap_home_row">Right on the last app goes back to the first</string>
-    <string name="settings_desc_clock">Small in the status bar, or large in the top corner</string>
+    <string name="settings_desc_clock">Small in the top-right bubble, or large, with or without the date</string>
     <string name="settings_desc_source_picture">One image you choose</string>
     <string name="settings_desc_source_slideshow">Photos from a folder on this TV</string>
     <string name="settings_desc_source_system">Set by Android or a wallpaper app, including live wallpapers</string>
@@ -157,7 +158,7 @@
     <string name="settings_desc_hidden_apps">Apps hidden from the home screen and grid. Open or unhide them here</string>
     <!-- Remote page: what Home does. -->
     <string name="settings_row_home_on_home">Home on the home screen</string>
-    <string name="settings_desc_home_on_home_all_apps">Pressing Home on Glass opens all apps</string>
+    <string name="settings_desc_home_on_home_all_apps">Pressing Home on Glass opens All apps</string>
     <string name="settings_desc_home_on_home_nothing">Pressing Home on Glass stays on the home row</string>
     <string name="settings_desc_home_on_home_single">A single row has no app grid to open</string>
     <string name="settings_value_all_apps">All apps</string>
@@ -166,18 +167,18 @@
     <string name="settings_desc_hold_home_recents">Shows Android\'s recent apps</string>
     <string name="settings_value_quick_bar">Quick bar</string>
     <string name="settings_value_android_recents">Android recents</string>
-    <string name="settings_desc_needs_home_button">Needs the Home button. OK opens its page</string>
+    <string name="settings_desc_needs_home_button">Needs Home button setup. Press OK to set it up</string>
     <string name="settings_row_shortcuts_any_app">Works in any app</string>
-    <string name="settings_desc_shortcuts_any_app_on">Your buttons do their new jobs over other apps too. Other buttons still reach the app</string>
-    <string name="settings_desc_shortcuts_any_app_off">Your buttons do their new jobs only on Glass</string>
+    <string name="settings_desc_shortcuts_any_app_on">Your buttons work in other apps too. Other buttons still go to the app</string>
+    <string name="settings_desc_shortcuts_any_app_off">Your buttons work only on Glass</string>
     <string name="settings_desc_backup">Save settings and custom icons to a .zip file</string>
     <string name="settings_desc_restore">Load a .zip backup, or a .txt from an older version</string>
     <!-- Default home page. -->
-    <string name="settings_default_home_status_glass">Glass is the default Home.</string>
-    <string name="settings_default_home_status_button">Glass opens with the Home button. Google TV Home still runs.</string>
-    <string name="settings_default_home_status_google_tv">Google TV Home opens when you press Home.</string>
-    <string name="settings_desc_launcher_activate">One-time setup with network debugging. Replaces Google TV Home and frees its memory</string>
-    <string name="settings_desc_launcher_restore">Turn Google TV Home back on. Android may ask which Home to use</string>
+    <string name="settings_default_home_status_glass">Glass is your home app</string>
+    <string name="settings_default_home_status_button">Glass opens with the Home button. Google TV Home still runs</string>
+    <string name="settings_default_home_status_google_tv">Google TV Home opens when you press Home</string>
+    <string name="settings_desc_launcher_activate">Makes Glass the home app and turns off Google TV Home to free memory. Needs Network debugging once</string>
+    <string name="settings_desc_launcher_restore">Turn Google TV Home back on. Android may ask which home app to use</string>
     <string name="settings_source_picture">Picture</string>
     <string name="settings_source_slideshow">Slideshow</string>
     <string name="settings_source_system">System</string>
@@ -186,38 +187,67 @@
     <string name="settings_value_none">None</string>
     <string name="settings_value_choose">Choose</string>
     <string name="settings_value_change">Change</string>
-    <string name="settings_value_folder_unnamed">Chosen</string>
+    <string name="settings_value_folder_unnamed">Selected folder</string>
     <string name="settings_value_each_restart">Each restart</string>
     <string name="settings_value_every">Every %1$s</string>
+    <!-- Durations for "Every %1$s" and "After %1$s". -->
+    <plurals name="settings_duration_seconds">
+        <item quantity="one">%1$d sec</item>
+        <item quantity="other">%1$d sec</item>
+    </plurals>
+    <plurals name="settings_duration_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <string name="settings_duration_90_seconds">1.5 min</string>
     <!-- Hide apps when idle: "After 1 min". -->
     <string name="settings_value_after">After %1$s</string>
     <string name="settings_value_open">%1$s  ›</string>
-    <string name="settings_hidden_empty">No hidden apps. Long-press an app and choose Hide to hide it.</string>
+    <string name="settings_hidden_empty">No hidden apps. Hold OK on an app and choose Hide</string>
     <string name="settings_footer_apply_on_close">Layout changes apply when you close settings</string>
-    <string name="settings_footer_version">Glass Launcher %1$s</string>
+    <!-- %1$s is the version name, e.g. "2.0.0". -->
     <string name="settings_info_version">Version: %1$s</string>
     <string name="google_tv_status_active">Active</string>
-    <string name="google_tv_status_partial">Repair</string>
+    <string name="google_tv_status_partial">Incomplete</string>
     <string name="google_tv_status_not_set">Not set</string>
     <string name="google_tv_status_working">Working</string>
 
     <!-- Sideload-only Google TV setup. Commands run over the TV's own local
          ADB daemon after the user accepts Android's authorization dialog. -->
     <string name="google_tv_setup_title">Set up Glass Launcher as Home</string>
-    <string name="google_tv_setup_message">First enable Network debugging in Developer options. Then continue and accept the one-time debugging authorization prompt.\n\nGlass Launcher will become the system Home app and disable Google TV Home, which removes the Google TV quick-settings sidebar. It also turns on Usage access so Glass can list apps by recent and most used; that data stays on the TV. On TCL TVs it also allows Auto Launch for Glass, so the Home button keeps working after updates. The change survives normal restarts.</string>
+    <string name="google_tv_setup_message">Turn on Network debugging in Developer options first. Then choose Set up and accept the debugging prompt.\n\nGlass becomes the home app and Google TV Home is turned off, which also removes its quick-settings sidebar. Setup also turns on Usage access so Glass can sort apps by Recent and Most used (that data stays on the TV), and on TCL TVs it allows Auto Launch so the Home button keeps running after updates. It stays this way after a restart.</string>
     <string name="google_tv_setup_confirm">Set up</string>
     <string name="google_tv_restore_title">Restore Google TV Home</string>
-    <string name="google_tv_restore_message">This re-enables the Google TV launcher and setup packages. You may be asked which Home app to use the next time you press Home.</string>
+    <string name="google_tv_restore_message">This turns Google TV Home back on. The next time you press Home, Android may ask which home app to use.</string>
     <string name="google_tv_restore_confirm">Restore</string>
-    <string name="google_tv_setup_connecting">Connecting to local ADB… Accept the debugging prompt if it appears.</string>
-    <string name="google_tv_setup_success_title">Launcher setup complete</string>
+    <string name="google_tv_setup_connecting">Connecting… Accept the debugging prompt on screen if it appears</string>
+    <string name="google_tv_setup_success_title">Glass is now your home app</string>
     <string name="google_tv_restore_success_title">Google TV Home restored</string>
-    <string name="google_tv_setup_failed_title">Launcher setup incomplete</string>
+    <string name="google_tv_setup_failed_title">Setup didn\'t finish</string>
+    <string name="google_tv_restore_failed_title">Couldn\'t restore Google TV Home</string>
+    <!-- Result dialogs (GoogleTvSetup). A failure is a plain sentence, then
+         a details line with what Android reported. -->
+    <string name="google_tv_setup_success">Glass is now your home app and Google TV Home is off. This stays after a restart.</string>
+    <string name="google_tv_restore_success">Google TV Home is back on. Press Home, and if Android asks which home app to use, choose Google TV Home.</string>
+    <string name="google_tv_restore_not_found">This TV doesn\'t have Google TV Home, so there is nothing to restore.</string>
+    <string name="google_tv_error_connect">Couldn\'t connect. Turn on Network debugging in Developer options, then try again.</string>
+    <string name="google_tv_error_timeout">The debugging prompt wasn\'t accepted in time. Try again and accept the prompt on screen.</string>
+    <string name="google_tv_error_generic">Check that Network debugging is on, then try again.</string>
+    <string name="google_tv_error_unconfirmed">Android didn\'t confirm the change. Try again.</string>
+    <!-- %1$s is what Android reported, e.g. a failed command and its output. -->
+    <string name="google_tv_details">Details: %1$s</string>
+    <!-- %1$s is the home app's package name; %2$s and %3$s are one of the
+         package states below. -->
+    <string name="google_tv_details_status">Home app: %1$s · Google TV Home: %2$s · Google TV setup: %3$s</string>
+    <string name="google_tv_details_none">none</string>
+    <string name="google_tv_package_on">on</string>
+    <string name="google_tv_package_off">off</string>
+    <string name="google_tv_package_missing">not installed</string>
 
     <!-- Optional Home-button override (accessibility service, issue #45):
          opens Glass with the remote's Home key on Google TV without ADB. -->
     <string name="settings_row_home_button_menu">Home button</string>
-    <string name="settings_desc_home_button">No setup: catches the Home button instead. Also needed for Hold Home, Sleep and buttons in other apps</string>
+    <string name="settings_desc_home_button">Opens Glass with Home, without Set up as Home. Also runs Hold Home, Sleep, the sleep timer and buttons in other apps</string>
     <string name="settings_title_home_button">Home button</string>
     <string name="settings_home_button_status">Status: %1$s</string>
     <string name="settings_row_home_button_on">Turn on Home button</string>
@@ -228,40 +258,42 @@
     <string name="settings_desc_home_button_restart">Android stopped it. On the next screen, turn it off and on again</string>
     <!-- TCL TVs (see TclAutoLaunch): TCL Guard's Auto Launch Permission. -->
     <string name="settings_row_tcl_auto_launch">TCL Auto Launch</string>
-    <string name="settings_desc_tcl_auto_launch">Without it, the Home button stops after updates. OK shows how</string>
+    <string name="settings_desc_tcl_auto_launch">Without it, the Home button stops after updates. Press OK to see how</string>
     <string name="tcl_auto_launch_title">Allow Auto Launch</string>
-    <string name="tcl_auto_launch_message">TCL TVs only let Android restart the Home button if Glass may launch on its own. Without that, the Home button stops after Glass updates or when the TV runs low on memory.\n\nOn the next screen, set Auto manager to Closed, then allow %1$s.</string>
-    <string name="toast_no_tcl_settings">Cannot open TCL\'s Auto Launch settings</string>
-    <string name="settings_home_button_already_home">Glass is already the default Home. The service is only needed for Hold Home, Sleep and buttons in other apps.</string>
+    <string name="tcl_auto_launch_message">TCL TVs stop Glass from restarting on its own unless Auto Launch allows it. Without it, the Home button stops working after Glass updates or when the TV frees memory.\n\nOn the next screen, set Auto manager to Closed, then allow %1$s.</string>
+    <string name="toast_no_tcl_settings">Can\'t open TCL\'s Auto Launch settings</string>
+    <!-- Info rows on the Home button page: at most two lines, about 95
+         characters. -->
+    <string name="settings_home_button_already_home">Glass is your home app. Turn this on only for Hold Home, Sleep and buttons in other apps</string>
     <string name="settings_row_hold_home">Hold Home</string>
     <string name="settings_row_bar_apps">Quick bar apps</string>
     <string name="settings_desc_bar_apps_recent">The apps you opened last</string>
     <string name="settings_desc_bar_apps_favorites">Your home-row favorites</string>
     <string name="settings_desc_bar_apps_most_used">The apps you used most in the last 30 days</string>
-    <string name="settings_desc_bar_apps_needs_access">Shows favorites until you allow Usage access with OK</string>
+    <string name="settings_desc_bar_apps_needs_access">Shows favorites until you allow Usage access. Press OK</string>
     <string name="settings_row_all_apps_sort">Sort all apps</string>
     <string name="settings_desc_all_apps_sort_custom">Your own order. Change it with Move</string>
-    <string name="settings_desc_all_apps_sort_recent">Last opened first, after favorites. Move needs Custom</string>
-    <string name="settings_desc_all_apps_sort_most_used">Most used in 30 days first, after favorites. Move needs Custom</string>
-    <string name="settings_desc_all_apps_sort_recent_row">Last opened first. Move needs Custom</string>
-    <string name="settings_desc_all_apps_sort_most_used_row">Most used in 30 days first. Move needs Custom</string>
-    <string name="settings_desc_all_apps_sort_needs_access">Your order until you allow Usage access with OK</string>
+    <string name="settings_desc_all_apps_sort_recent">Last opened first, after favorites. To move apps, choose Custom</string>
+    <string name="settings_desc_all_apps_sort_most_used">Most used in 30 days first, after favorites. To move apps, choose Custom</string>
+    <string name="settings_desc_all_apps_sort_recent_row">Last opened first. To move apps, choose Custom</string>
+    <string name="settings_desc_all_apps_sort_most_used_row">Most used in 30 days first. To move apps, choose Custom</string>
+    <string name="settings_desc_all_apps_sort_needs_access">Shows your order until you allow Usage access. Press OK</string>
     <string name="settings_value_custom">Custom</string>
     <string name="settings_value_recent">Recent</string>
     <string name="settings_value_most_used">Most used</string>
     <string name="settings_value_favorites">Favorites</string>
-    <string name="settings_home_button_note_running">Google TV Home keeps running in the background, so there is no memory saving like the ADB setup.</string>
-    <string name="settings_home_button_note_wallpaper">While Glass is not the default Home, the system wallpaper and pinned shortcuts do not apply.</string>
+    <string name="settings_home_button_note_running">Google TV Home keeps running, so this frees no memory. Set up as Home does</string>
+    <string name="settings_home_button_note_wallpaper">Until Glass is the home app, the system wallpaper and pinned shortcuts don\'t work</string>
     <string name="home_button_status_not_needed">Not needed</string>
     <string name="home_button_status_stopped">Stopped</string>
     <string name="home_button_consent_title">Turn on the Home button</string>
-    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows your favorites and quick buttons over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, the remote buttons you gave new jobs (in any app only if you set them to work there), and the button you press on Glass\'s \"Add a button\" screen. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
+    <string name="home_button_consent_message">Glass Launcher will use an accessibility service to catch the remote\'s Home button and open Glass, so you do not need the ADB setup. Holding Home shows the Quick bar, with your apps and quick buttons, over any app.\n\nThe service reads only the Home key, which launcher is in front, the arrow, OK and Back keys while the Quick bar is open, the remote buttons you gave new jobs (in any app only if you set them to work there), and the button you press on Glass\'s \"Add a button\" screen. It never reads screen content or what you do in other apps, and you can turn it off any time in Accessibility settings.\n\nNext, switch on \"Glass Launcher – Home button\" on the accessibility screen.</string>
     <string name="home_button_consent_confirm">Continue</string>
 
     <!-- Shown in the system Accessibility settings for HomeButtonService. -->
     <string name="a11y_home_button_label">Glass Launcher – Home button</string>
-    <string name="a11y_home_button_summary">Open Glass with the Home key (no ADB)</string>
-    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows your favorites and quick buttons when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while that bar is open, the remote buttons you gave new jobs (in any app only if set to work there), and the button pressed on \"Add a button\" — never screen content or your activity in other apps.</string>
+    <string name="a11y_home_button_summary">Open Glass and the Quick bar with the Home button</string>
+    <string name="a11y_home_button_description">Lets Glass Launcher open when you press Home on Google TV, without the ADB setup, and shows the Quick bar when you hold Home. It reads only the Home key, which launcher is in front, the arrow, OK and Back keys while the Quick bar is open, the remote buttons you gave new jobs (in any app only if set to work there), and the button pressed on \"Add a button\" — never screen content or your activity in other apps.</string>
 
     <!-- Quick bar (HoldHomePanel, the hold-Home bar): button names shown
          above the selected button. -->
@@ -280,8 +312,8 @@
     <string name="key_subtitle">Subtitle</string>
 
     <!-- Toasts -->
-    <string name="toast_no_network_settings">Cannot open network settings</string>
-    <string name="toast_no_bluetooth_settings">Cannot open Bluetooth settings</string>
+    <string name="toast_no_network_settings">Can\'t open network settings</string>
+    <string name="toast_no_bluetooth_settings">Can\'t open Bluetooth settings</string>
     <!-- Control Center: first page of the settings sheet (option A). -->
     <string name="cc_wifi">Wi-Fi</string>
     <string name="cc_ethernet">Ethernet</string>
@@ -342,16 +374,16 @@
     <string name="bt_status_not_connected">Not connected</string>
     <string name="bt_panel_pair_new">Pair new device</string>
     <string name="bt_panel_settings">Bluetooth settings</string>
-    <string name="bt_panel_off">Bluetooth is off. Turn it on in Settings.</string>
-    <string name="bt_panel_need_permission">Allow Nearby devices to see your Bluetooth devices here.</string>
-    <string name="bt_panel_no_devices">No paired devices yet.</string>
-    <string name="bt_panel_more">%d more in system Settings</string>
+    <string name="bt_panel_off">Bluetooth is off. Turn it on in TV settings</string>
+    <string name="bt_panel_need_permission">Allow Nearby devices to see your Bluetooth devices here</string>
+    <string name="bt_panel_no_devices">No paired devices yet</string>
+    <string name="bt_panel_more">%d more in TV settings</string>
     <string name="bt_panel_available">Available to pair</string>
-    <string name="bt_panel_searching">Searching… put your device in pairing mode.</string>
-    <string name="bt_panel_none_found">No devices found. Put yours in pairing mode.</string>
+    <string name="bt_panel_searching">Searching… Put your device in pairing mode</string>
+    <string name="bt_panel_none_found">No devices found. Put yours in pairing mode</string>
     <string name="bt_panel_search_again">Search again</string>
-    <string name="bt_desc_found">Press OK to pair it. It moves to My devices once paired.</string>
-    <string name="bt_desc_search_again">Scan once more.</string>
+    <string name="bt_desc_found">Press OK to pair it. It moves to My devices once paired</string>
+    <string name="bt_desc_search_again">Look for devices again</string>
     <string name="bt_status_pair">Pair</string>
     <string name="bt_status_pairing">Pairing…</string>
     <string name="bt_status_pair_failed">Couldn\'t pair</string>
@@ -361,34 +393,34 @@
     <string name="bt_status_disconnecting">Disconnecting…</string>
     <string name="bt_action_connect">Connect</string>
     <string name="bt_action_disconnect">Disconnect</string>
-    <string name="bt_panel_open_settings">Open Settings</string>
-    <string name="bt_desc_open_settings">Opens Android\'s Settings, where you can pair, rename or forget devices.</string>
+    <string name="bt_panel_open_settings">Open TV settings</string>
+    <string name="bt_desc_open_settings">Pair, rename or unpair devices in TV settings</string>
     <string name="bt_detail_rename_unpair">Rename or unpair</string>
-    <string name="toast_bt_connect_failed">Couldn\'t connect to %s. Try again from system Settings.</string>
-    <string name="toast_bt_disconnect_failed">Couldn\'t disconnect %s. Try again from system Settings.</string>
-    <string name="bt_detail_press_button">Press a button on %s to reconnect it.</string>
-    <string name="toast_no_settings">Cannot open settings</string>
-    <string name="toast_no_app_info">Cannot open app info</string>
-    <string name="toast_no_usage_settings">Cannot open Usage access settings</string>
-    <string name="toast_move_needs_custom">To move apps into all apps, set Sort all apps to Custom</string>
-    <string name="toast_app_unavailable">App not available</string>
+    <string name="toast_bt_connect_failed">Couldn\'t connect to %s. Try again in TV settings</string>
+    <string name="toast_bt_disconnect_failed">Couldn\'t disconnect %s. Try again in TV settings</string>
+    <string name="bt_detail_press_button">Press a button on %s to reconnect it</string>
+    <string name="toast_no_settings">Can\'t open TV settings</string>
+    <string name="toast_no_app_info">Can\'t open app info</string>
+    <string name="toast_no_usage_settings">Can\'t open Usage access settings</string>
+    <string name="toast_move_needs_custom">To move an app into All apps, set Sort all apps to Custom</string>
+    <string name="toast_app_unavailable">Can\'t open this app. It may have been uninstalled</string>
     <string name="toast_input_unavailable">Can\'t switch to this input</string>
     <string name="toast_shortcut_added">Added %s</string>
     <string name="toast_shortcut_not_added">Couldn\'t add the shortcut</string>
     <string name="toast_shortcut_unavailable">Can\'t open %s</string>
     <string name="toast_shortcut_not_removed">Couldn\'t remove %s</string>
-    <string name="toast_no_file_picker">No file picker available</string>
-    <string name="toast_wallpaper_load_failed">Could not load wallpaper</string>
-    <string name="toast_wallpaper_no_permission">Could not get permission for this image</string>
+    <string name="toast_no_file_picker">No file browser on this TV. Install a file manager app and try again</string>
+    <string name="toast_wallpaper_load_failed">Couldn\'t load the picture. Choose another one</string>
+    <string name="toast_wallpaper_no_permission">Can\'t open this picture. Choose it again</string>
     <string name="toast_system_wallpaper_unsupported">This TV doesn\'t support a system wallpaper</string>
     <!-- %1$s is the user-visible label of the customized app. -->
-    <string name="toast_custom_icon_set">Custom icon set for %1$s. Long-press to reset.</string>
-    <string name="toast_custom_icon_failed">Could not use that image</string>
+    <string name="toast_custom_icon_set">Custom icon set for %1$s. To undo, hold OK on it and choose Reset icon</string>
+    <string name="toast_custom_icon_failed">Couldn\'t use that image. Choose another one</string>
     <string name="toast_custom_icon_reset">Original icon restored</string>
     <string name="toast_name_set">Renamed to %1$s</string>
     <string name="toast_name_reset">Name reset to %1$s</string>
     <!-- %1$s is the user-visible label of the app being uninstalled. -->
-    <string name="toast_cannot_uninstall">Cannot uninstall %1$s</string>
+    <string name="toast_cannot_uninstall">Can\'t uninstall %1$s. It may be a system app</string>
 
     <!-- Backup / restore (settings panel). -->
     <string name="toast_backup_saved">Settings backed up</string>
@@ -399,9 +431,9 @@
         <item quantity="other">Settings restored with %d remote buttons</item>
     </plurals>
     <string name="toast_restore_failed">Couldn\'t read the backup file</string>
-    <string name="toast_restore_invalid">Not a valid Glass Launcher backup</string>
+    <string name="toast_restore_invalid">This file isn\'t a Glass Launcher backup</string>
 
     <!-- Wallpaper slideshow. -->
     <string name="toast_slideshow_need_permission">Photo access is needed to choose a folder</string>
-    <string name="toast_slideshow_no_folders">No image folders found</string>
+    <string name="toast_slideshow_no_folders">No photo folders on this TV. Copy photos to it first</string>
 </resources>

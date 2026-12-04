@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="glasslauncher/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="104" alt="Glass Launcher icon" />
+<img src="docs/icon.png" width="104" alt="Glass Launcher icon" />
 
 # Glass Launcher
 
@@ -29,7 +29,7 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
   <tr>
     <td align="center">
       <a href="docs/screenshots/home.png">
-        <img src="docs/screenshots/home.png" alt="Glass Launcher home screen with the favorites shelf" width="460" loading="lazy" />
+        <img src="docs/screenshots/home.png" alt="Glass Launcher home screen with the favorites row" width="460" loading="lazy" />
       </a><br/><sub><b>Home</b></sub>
     </td>
     <td align="center">
@@ -56,12 +56,12 @@ The home screen shows your wallpaper, clock, and one row of favorite apps. Press
 ## What it does
 
 - **Favorites and app grid:** Keep the apps you use most on the home screen and open the full grid with one press (or with the Home button), or switch to a single row that holds every app. Reorder or hide entries with the remote. The grid can also list apps by Recent or Most used (see [Recent and Most used](#recent-and-most-used)).
-- **App customization:** Long-press an app to rename it, choose custom artwork, move it, hide it, open App info, or uninstall it.
-- **Home screen controls:** Choose 5, 6 or 7 icons per row (the favorites bar keeps its width; icons grow at 5 and shrink at 7), icon roundness, a focus outline (off or a color), whether the favorites bar has its glass background, whether the home row wraps around, whether custom icons with transparency get a tile behind them, and whether the clock is small, large with the date, large, or off.
+- **App customization:** Hold OK on an app to rename it, choose custom artwork, move it, hide it, open App info, or uninstall it.
+- **Home screen controls:** Choose the layout (row and grid, or a single row), 5, 6 or 7 icons per row, icon roundness, focus outline, favorites bar, wrap around, custom icon background and clock style. The favorites bar keeps its width, so icons grow at 5 and shrink at 7.
 - **Wallpapers and slideshows:** Use a single wallpaper, rotate through an image folder and its subfolders, or show the system wallpaper, including live wallpapers set by another app. Configure idle mode to hide the launcher UI and leave the wallpaper and clock visible.
-- **Control Center:** Settings opens on Control Center: glass tiles over your wallpaper for the network, Bluetooth devices, TV inputs and the TV's picture menu (on TVs that have them), a sleep timer and the screensaver, then **Glass settings** and **TV settings**, then Sleep and Accessibility buttons. The tiles show names only, plus one status word for the network, Bluetooth and the sleep timer. **Glass settings** opens one full-screen list of everything Glass owns (Wallpaper, Home screen, Apps, Remote, Default home, Backup & restore); **TV settings** opens Android's own settings. Sleep and the sleep timer need the [Home button service](#home-button-without-adb-google-tv).
-- **Remote and TV controls:** Add supported HDMI and other TV inputs to the grid. Give any remote button an app or a Glass or TV action, and with the Home button service on, have it work in any app (see [Remote buttons](#remote-buttons)).
-- **Pinned shortcuts:** Shortcuts made in other apps, such as Shortcut Maker, land on the home row when Glass Launcher is the default Home app. Remove them from the long-press menu.
+- **Control Center:** the gear opens tiles for the network, Bluetooth, TV inputs, picture, sleep timer and screensaver, plus Glass settings and TV settings. Sleep and the sleep timer need the [Home button](#home-button-without-adb-google-tv).
+- **Remote and TV controls:** Add supported HDMI and other TV inputs to the grid. Give any remote button an app or a Glass or TV action, and with the Home button on, have it work in any app (see [Remote buttons](#remote-buttons)).
+- **Pinned shortcuts:** Shortcuts made in other apps, such as Shortcut Maker, land on the home row when Glass Launcher is the default Home app. Remove them by holding OK on them.
 - **Backup and restore:** Export the launcher layout, settings, and custom icons to a zip file, then restore them after reinstalling or moving to another device. Older .txt backups still restore.
 - **Persistent Google TV Home:** An optional one-time local ADB setup makes Glass Launcher the Home app and includes a restore action for Google TV Home.
 
@@ -109,7 +109,7 @@ After Network debugging is enabled, Glass Launcher configures the TV without a s
 3. Select **Set up as Home**.
 4. Accept Android's one-time debugging authorization prompt.
 
-The setup selects Glass Launcher as the system Home app and disables the Google TV launcher packages. The change survives normal restarts.
+The setup selects Glass Launcher as the system Home app and disables the Google TV launcher packages. It also turns on Usage access (for [Recent and Most used](#recent-and-most-used)) and, on TCL TVs, allows Auto Launch. The change stays after a restart.
 
 Disabling Google TV Home also removes its quick-settings sidebar. Before uninstalling Glass Launcher, use **Restore Google TV Home** from the same screen. If Glass Launcher has already been removed, reconnect with ADB and run:
 
@@ -121,15 +121,15 @@ adb shell pm enable --user 0 com.google.android.tungsten.setupwraith
 ## Home button without ADB (Google TV)
 
 If you would rather not use the ADB setup, Glass Launcher can open from the
-remote's Home key through an optional accessibility service.
+remote's Home button through an optional accessibility service.
 
 1. Open **Glass settings → Default home → Home button** in Glass Launcher.
 2. Read the consent screen and choose **Continue**.
 3. On the accessibility screen, switch on **Glass Launcher – Home button**.
 
-Now a short Home press opens Glass. The service reads only the Home key,
+Now a short Home press opens Glass. The service reads only the Home button,
 which launcher is in the foreground, the arrow, OK and Back keys while the
-hold-Home bar is open, the remote buttons you gave new jobs (in any app only if
+Quick bar is open, the remote buttons you gave new jobs (in any app only if
 you set them to work there), and the button you press on **Add a button**. It
 never reads screen content or your activity in other apps, and you can turn it
 off any time on the same accessibility screen.
@@ -150,7 +150,7 @@ Trade-offs compared with the ADB setup:
   that explains the steps and opens TCL's page: set **Auto manager** to
   **Closed**, then allow Glass Launcher. The ADB setup allows it for you.
 
-Sideloaded builds on Android 13+ may show the accessibility toggle greyed out
+Sideloaded builds on Android 13+ may show the accessibility toggle grayed out
 until you allow restricted settings for Glass Launcher (**Apps → Glass Launcher
 → ⋮ → Allow restricted settings**).
 
@@ -167,8 +167,8 @@ after 15 seconds without a key press.
 
 It works with the ADB setup too: there the service is only needed for this
 bar. Set **Hold Home** on the Remote page to **Android recents** to turn it
-off; long-press Home then opens Recents, and with the ADB setup the service
-stops seeing keys at all, unless you gave remote buttons new jobs.
+off; holding Home then opens Android's recent apps, and with the ADB setup
+the service stops seeing keys at all, unless you gave remote buttons new jobs.
 
 ### Remote buttons
 
@@ -180,29 +180,28 @@ does:
   list).
 - **Do nothing**: Glass takes the press and ignores it.
 - **Glass**: Glass home, All apps (not in Single row), Control Center (the
-  corner panel; a second press closes it) or Quick bar (the hold-Home bar,
-  needs the Home button service). A button set to Control Center before this
-  version opens the Quick bar, as it did then.
+  corner panel; a second press closes it) or Quick bar (needs the Home
+  button).
 - **TV**: Inputs (on TVs with inputs) or Sleep (Android 9+, needs the Home
-  button service).
+  button).
 - **Apps**: open any app.
 
 The arrows, OK, Back, Home, volume, mute, power and the mic or search button
 keep their jobs, and Add a button ignores them. On TCL TVs, TCL's own buttons
 (Netflix, Prime Video, YouTube, TCL Channel, 123 and others) show by name;
-other buttons Android has no name for show by number, such as "Button 4062".
+other buttons Android has no name for show by number, such as "Button 285".
 
-Normally a button does its new job only on Glass's own screens, Settings
+Normally a button does its new job only on Glass's own screens, Glass settings
 included, so you can try it as soon as you add it. Turn on
-**Works in any app** under your buttons, and with the Home button
-service on, it does it from any app. Buttons you didn't add still reach the
+**Works in any app** under your buttons, and with the Home button on,
+it does it from any app. Buttons you didn't add still reach the
 app you are in. Works in any app is off by default and isn't part of a
 settings backup, like the other Home button settings; the buttons themselves
 are.
 
 Some TVs handle certain buttons themselves before Glass's screen sees them
-(TCL's app buttons, for example). With the Home button service on, Glass still
-catches them while it is in front; without the service, those buttons keep
+(TCL's app buttons, for example). With the Home button on, Glass still
+catches them while it is in front; without it, those buttons keep
 their TV's job.
 
 ## Recent and Most used

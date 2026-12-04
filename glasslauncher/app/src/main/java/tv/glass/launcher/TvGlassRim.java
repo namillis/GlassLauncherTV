@@ -87,6 +87,9 @@ final class TvGlassRim extends Drawable {
     /** Bounds plus the stretch: what is actually drawn. */
     private final Rect drawn = new Rect();
 
+    // Gray-ring gradient cache key (see buildShaders).
+    private int gradTop = Integer.MIN_VALUE, gradBottom = Integer.MIN_VALUE, gradAlpha = -1;
+
     // Colored-shader cache key.
     private Bitmap shaderAtlas;
     private int shaderX = Integer.MIN_VALUE, shaderY, shaderAlpha = -1;
@@ -203,7 +206,14 @@ final class TvGlassRim extends Drawable {
                 Shader.TileMode.CLAMP);
     }
 
+    /** The strength gradients are vertical: they depend only on the drawn
+     *  box's top and bottom (its height sets the corner stops) and the alpha.
+     *  So a stretch, which moves only the left and right, keeps them. */
     private void buildShaders(Rect b) {
+        if (b.top == gradTop && b.bottom == gradBottom && alpha == gradAlpha) return;
+        gradTop = b.top;
+        gradBottom = b.bottom;
+        gradAlpha = alpha;
         for (int i = 0; i < 3; i++) {
             ring[i].setShader(profile(b, i, level -> gray(level, alpha)));
         }
@@ -228,7 +238,10 @@ final class TvGlassRim extends Drawable {
         Backdrop src = backdrop;
         ((View) getCallback()).getLocationOnScreen(loc);
         int x = loc[0] + offsetX, y = loc[1] + offsetY;
-        boolean same = atlas == shaderAtlas && alpha == shaderAlpha && b.equals(shaderBounds);
+        // Left and right do not matter: the picture sample follows the view,
+        // and the strength gradients are vertical (see buildShaders).
+        boolean same = atlas == shaderAtlas && alpha == shaderAlpha
+                && b.top == shaderBounds.top && b.bottom == shaderBounds.bottom;
         if (same && x == shaderX && y == shaderY) return;
         shaderX = x;
         shaderY = y;

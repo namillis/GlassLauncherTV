@@ -19,14 +19,17 @@ import android.widget.ImageView;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.CRC32;
+import java.util.zip.CheckedOutputStream;
 
 /**
  * Encapsulates everything wallpaper-related: bitmap loading, sub-sampling,
@@ -57,6 +60,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * the snapshot pre-painted (the snapshot already represents the
  * user-picked wallpaper; re-decoding the same image and cross-fading
  * over it would read as visible flicker on every cold start).
+ *
+ * <p>The finished glass atlas built from the same bitmap is saved next to
+ * the snapshot ({@code filesDir/wallpaper.atlas}, keyed to the snapshot's
+ * CRC-32 by {@link GlassAtlasFile}), so a cold start reads it instead of
+ * blurring on the UI thread. On any mismatch the atlas is built from the
+ * snapshot as before and saved in the background for the next start.
  *
  * <p>Snapshots are written ONLY on a successful {@link #applyFromUri},
  * not on {@link #loadSystem}. The system path is fast on its own
@@ -153,6 +162,12 @@ final class WallpaperController {
      *  the resulting cross-fade reads as a flicker on every cold start. */
     private boolean snapshotPrePainted = false;
 
+    /** Executor thread only. The bitmap {@link #writeSnapshotBestEffort} just
+     *  saved, and the snapshot file's CRC-32, so {@link #createFrostedPreview}
+     *  can save the atlas it builds from that bitmap under the same key. */
+    private Bitmap atlasPendingSource;
+    private long atlasPendingCrc;
+
     /** True while Android draws the system wallpaper behind the launcher.
      *  Decodes that land in this state are dropped. UI thread only. */
     private boolean suspended = false;
@@ -181,6 +196,11 @@ final class WallpaperController {
      *  rename to {@link #SNAPSHOT_FILE} so a process kill mid-write
      *  cannot leave a corrupt snapshot in place. */
     private static final String SNAPSHOT_TMP  = "wallpaper.snap.tmp";
+
+    /** The finished glass atlas for the snapshot, keyed to it by the
+     *  snapshot's CRC-32 ({@link GlassAtlasFile}), and its temp file. */
+    private static final String ATLAS_FILE = "wallpaper.atlas";
+    private static final String ATLAS_TMP  = "wallpaper.atlas.tmp";
 
     /** WEBP compression quality. 99 — deliberately NOT 100.
      *
@@ -340,6 +360,9 @@ final class WallpaperController {
      *       cache exists to fix.</li>
      * </ol>
      *
+     * <p>The glass atlas comes from the saved atlas file when it matches
+     * this snapshot; otherwise it is built here from one ARGB decode.
+     *
      * <p>Sets the {@link #snapshotPrePainted} flag on success so
      * {@link #loadStored()} short-circuits its URI re-decode.
      *
@@ -351,19 +374,33 @@ final class WallpaperController {
         File f = snapshotFile();
         if (!f.exists() || f.length() == 0) return false;
         Bitmap bmp = null;
+        Bitmap preview = null;
         try {
+            // Read once: the bytes are both decoded and hashed (the hash keys
+            // the saved glass atlas to this snapshot).
+            byte[] data = Files.readAllBytes(f.toPath());
+            long crc = GlassAtlasFile.crc32(data, data.length);
+            boolean needAtlas = !GlassPath.liveBlur();
+            if (needAtlas) preview = readAtlas(crc);
             BitmapFactory.Options opts = new BitmapFactory.Options();
-            // HARDWARE bitmap: pixel data lives in graphics memory, NOT
-            // on the Java heap. ~8 MB at 1080p, ~32 MB at 4K. ImageView
-            // draws via Canvas.drawBitmap which on a TextureView path
-            // costs nothing extra for HARDWARE config. Available since
-            // API 26 (our minSdk floor). On the rare ROM where HARDWARE
-            // decode fails (returns null), we fall through and return
-            // false — caller proceeds with the URI/system path that has
-            // its own ARGB_8888 fallback.
-            opts.inPreferredConfig = Bitmap.Config.HARDWARE;
-            try (FileInputStream fis = new FileInputStream(f)) {
-                bmp = BitmapFactory.decodeStream(fis, null, opts);
+            if (needAtlas && preview == null) {
+                // No usable saved atlas: decode one CPU-readable copy, build
+                // the atlas from it, then promote it to HARDWARE for display.
+                // The atlas is saved in the background for the next start.
+                opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                Bitmap argb = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
+                preview = buildAtlas(argb);
+                if (preview != null) writeAtlasInBackground(preview, crc);
+                bmp = toHardwareOrSelf(argb);
+            } else {
+                // HARDWARE bitmap: pixel data lives in graphics memory, NOT
+                // on the Java heap. ~8 MB at 1080p, ~32 MB at 4K. Available
+                // since API 26 (our minSdk floor). On the rare ROM where
+                // HARDWARE decode fails (returns null), we return false and
+                // the caller proceeds with the URI/system path that has its
+                // own ARGB_8888 fallback.
+                opts.inPreferredConfig = Bitmap.Config.HARDWARE;
+                bmp = BitmapFactory.decodeByteArray(data, 0, data.length, opts);
             }
         } catch (IOException | OutOfMemoryError ignored) {
             // Snapshot is unreadable (corrupt mid-write, FS error, etc.).
@@ -371,9 +408,13 @@ final class WallpaperController {
             // instead of repeatedly hitting the same bad bytes.
             //noinspection ResultOfMethodCallIgnored
             f.delete();
+            //noinspection ResultOfMethodCallIgnored
+            atlasFile().delete();
         }
-        if (bmp == null) return false;
-        Bitmap preview = decodeFrostedPreview(f);
+        if (bmp == null) {
+            if (preview != null && !preview.isRecycled()) preview.recycle();
+            return false;
+        }
         front.setImageBitmap(bmp);
         front.setAlpha(1f);
         if (preview != null) replaceFrostedPreview(preview);
@@ -661,6 +702,16 @@ final class WallpaperController {
     /** Build the tiny blurred glass source while a CPU-readable wallpaper
      *  bitmap already exists. Never call this with a HARDWARE bitmap. */
     private Bitmap createFrostedPreview(Bitmap source) {
+        // Executor thread. A snapshot just written from this very bitmap
+        // (writeSnapshotBestEffort) gets its atlas saved next to it.
+        boolean saveForSnapshot = source != null && source == atlasPendingSource;
+        atlasPendingSource = null;
+        Bitmap atlas = buildAtlas(source);
+        if (saveForSnapshot && atlas != null && !destroyed) writeAtlas(atlas, atlasPendingCrc);
+        return atlas;
+    }
+
+    private Bitmap buildAtlas(Bitmap source) {
         if (GlassPath.liveBlur()
                 || source == null || source.isRecycled()
                 || source.getConfig() == Bitmap.Config.HARDWARE) return null;
@@ -724,41 +775,61 @@ final class WallpaperController {
         return copy;
     }
 
-    /** Decode only a tiny ARGB copy from the cold-start snapshot. The full
-     *  wallpaper remains HARDWARE-backed; this second decode is bounded to
-     *  roughly 240×135 at 1080p before the blur runs. */
-    private Bitmap decodeFrostedPreview(File snapshot) {
-        if (GlassPath.liveBlur()) return null;
-        int[] fine = TvGlass.region(TvGlass.SOURCE_CARD, screenW, screenH);
-        int[] size = {fine[2] - fine[0], fine[3] - fine[1]};
+    // ── Saved glass atlas ────────────────────────────────────────────────
+
+    /** The atlas saved for the snapshot whose bytes hash to {@code snapshotCrc},
+     *  or null when there is none for it at the current screen size. */
+    private Bitmap readAtlas(long snapshotCrc) {
+        int[] size = frostedAtlasSize(screenW, screenH);
+        byte[] pixels = GlassAtlasFile.read(atlasFile(), snapshotCrc, size[0], size[1]);
+        if (pixels == null) return null;
         try {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (FileInputStream input = new FileInputStream(snapshot)) {
-                BitmapFactory.decodeStream(input, null, bounds);
-            }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-            int sample = 1;
-            while (bounds.outWidth / (sample * 2) >= size[0]
-                    && bounds.outHeight / (sample * 2) >= size[1]
-                    && sample < 0x8000) {
-                sample *= 2;
-            }
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = sample;
-            options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            Bitmap decoded;
-            try (FileInputStream input = new FileInputStream(snapshot)) {
-                decoded = BitmapFactory.decodeStream(input, null, options);
-            }
-            if (decoded == null) return null;
-            try {
-                return rasterAndBlurPreview(decoded, screenW, screenH);
-            } finally {
-                if (!decoded.isRecycled()) decoded.recycle();
-            }
-        } catch (IOException | OutOfMemoryError | RuntimeException ignored) {
+            Bitmap atlas = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
+            atlas.copyPixelsFromBuffer(ByteBuffer.wrap(pixels));
+            return atlas;
+        } catch (OutOfMemoryError | RuntimeException e) {
             return null;
+        }
+    }
+
+    /** Raw pixel bytes of an ARGB_8888 atlas, or null for any other layout. */
+    private static byte[] atlasPixels(Bitmap atlas) {
+        if (atlas == null || atlas.isRecycled()
+                || atlas.getConfig() != Bitmap.Config.ARGB_8888
+                || atlas.getByteCount() != atlas.getWidth() * atlas.getHeight() * 4) return null;
+        try {
+            byte[] pixels = new byte[atlas.getByteCount()];
+            atlas.copyPixelsToBuffer(ByteBuffer.wrap(pixels));
+            return pixels;
+        } catch (OutOfMemoryError | RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** Save an atlas for the snapshot hashed to {@code snapshotCrc}. Call on
+     *  the executor thread. */
+    private void writeAtlas(Bitmap atlas, long snapshotCrc) {
+        byte[] pixels = atlasPixels(atlas);
+        if (pixels != null) writeAtlas(pixels, atlas.getWidth(), atlas.getHeight(), snapshotCrc);
+    }
+
+    private void writeAtlas(byte[] pixels, int width, int height, long snapshotCrc) {
+        if (host.getFilesDir() == null) return;
+        GlassAtlasFile.write(atlasFile(), atlasTmpFile(), snapshotCrc, width, height, pixels);
+    }
+
+    /** Cold-start fallback: the atlas was just built on the UI thread, so
+     *  copy its pixels here and save them on the executor for next time. */
+    private void writeAtlasInBackground(Bitmap atlas, long snapshotCrc) {
+        final byte[] pixels = atlasPixels(atlas);
+        if (pixels == null) return;
+        final int width = atlas.getWidth(), height = atlas.getHeight();
+        try {
+            executor.execute(() -> {
+                if (!destroyed) writeAtlas(pixels, width, height, snapshotCrc);
+            });
+        } catch (RuntimeException ignored) {
+            // Executor already shut down; the next cold start rebuilds it.
         }
     }
 
@@ -1064,10 +1135,15 @@ final class WallpaperController {
         if (argb.getConfig() == Bitmap.Config.HARDWARE) return;
         File dir = host.getFilesDir();
         if (dir == null) return;
+        // The wallpaper is changing: the saved atlas belongs to the old one.
+        //noinspection ResultOfMethodCallIgnored
+        atlasFile().delete();
         File tmp  = snapshotTmpFile();
         File dest = snapshotFile();
         boolean wrote = false;
-        try (BufferedOutputStream out = new BufferedOutputStream(new FileOutputStream(tmp))) {
+        CRC32 crc = new CRC32();
+        try (BufferedOutputStream out = new BufferedOutputStream(
+                new CheckedOutputStream(new FileOutputStream(tmp), crc))) {
             //noinspection deprecation -- WEBP enum is the only choice on minSdk 26;
             // WEBP_LOSSY/LOSSLESS require API 30+.
             wrote = argb.compress(Bitmap.CompressFormat.WEBP, SNAPSHOT_QUALITY, out);
@@ -1090,6 +1166,20 @@ final class WallpaperController {
         if (!tmp.renameTo(dest)) {
             //noinspection ResultOfMethodCallIgnored
             tmp.delete();
+            return;
         }
+        // createFrostedPreview, next on this thread, saves the atlas it
+        // builds from the same bitmap under this snapshot's hash.
+        atlasPendingSource = argb;
+        atlasPendingCrc = crc.getValue();
+    }
+
+    /** The saved glass atlas for the snapshot (see {@link GlassAtlasFile}). */
+    private File atlasFile() {
+        return new File(host.getFilesDir(), ATLAS_FILE);
+    }
+
+    private File atlasTmpFile() {
+        return new File(host.getFilesDir(), ATLAS_TMP);
     }
 }

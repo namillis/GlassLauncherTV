@@ -126,4 +126,16 @@ public class SettingsColorsTest {
         assertEquals("<>", SettingsPageColors.pageValue("<>", true).toString());
         assertNull(SettingsPageColors.pageValue(null, true));
     }
+
+    @Test public void spokenRow_dropsStepperMarksAndChevrons() {
+        assertEquals("Clock, Small, Small in the top-right bubble",
+                SettingsPageColors.spokenRow("Clock", "< Small >", null, "Small in the top-right bubble"));
+        assertEquals("Hidden apps, 3 hidden, Apps hidden from the home screen",
+                SettingsPageColors.spokenRow("Hidden apps", "3 hidden  ›", null,
+                        "Apps hidden from the home screen"));
+        assertEquals("Add a button", SettingsPageColors.spokenRow("Add a button", "›", null, null));
+        assertEquals("Sleep, Needs setup, Needs Home button setup",
+                SettingsPageColors.spokenRow("Sleep", null, "Needs setup", "Needs Home button setup"));
+        assertEquals("", SettingsPageColors.spokenValue(null));
+    }
 }

@@ -210,10 +210,11 @@ final class HoldHomePanel {
                             | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.BOTTOM;
-            lp.setTitle("Glass hold-Home");
+            lp.setTitle(service.getString(R.string.settings_value_quick_bar));
             service.getSystemService(WindowManager.class).addView(view, lp);
             added = true;
             showing = true;
+            view.post(this::announceSelected);   // once the window is attached
             view.setAlpha(0f);
             view.setTranslationY(px(24));
             view.animate().alpha(1f).translationY(0f).setDuration(160)
@@ -287,6 +288,7 @@ final class HoldHomePanel {
                     selected = next;
                     PanelView v = view;
                     if (v != null) v.invalidate();
+                    announceSelected();
                 }
                 break;
             }
@@ -337,6 +339,17 @@ final class HoldHomePanel {
         } catch (RuntimeException e) {
             Log.w(TAG, "activate", e);
         }
+    }
+
+    /** The bar draws everything on one canvas, so TalkBack hears the
+     *  selected app or button's name each time the selection moves. */
+    private void announceSelected() {
+        PanelView v = view;
+        if (v == null || selected < 0 || selected >= items.size()) return;
+        HoldHomePanelModel.Item item = items.get(selected);
+        String name = item.isButton() ? buttonLabel(item.kind)
+                : item.favorite < apps.size() ? apps.get(item.favorite).label : null;
+        if (name != null && !name.isEmpty()) v.announceForAccessibility(name);
     }
 
     private String buttonLabel(HoldHomePanelModel.Kind kind) {
@@ -398,8 +411,9 @@ final class HoldHomePanel {
         private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
         private final android.util.SparseArray<Drawable> icons = new android.util.SparseArray<>();
-        private FocusGlow glow;
-        private int glowFor = -1;
+        /** The selected card's glow, built off the UI thread; the bar
+         *  redraws once it is ready. */
+        private final FocusGlow.Cache glows = new FocusGlow.Cache(this::invalidate);
         private Shader rimShader;
         private float rimTop = Float.NaN, rimBottom = Float.NaN;
 
@@ -433,13 +447,9 @@ final class HoldHomePanel {
             return d;
         }
 
+        /** The glow for a card of this size, or null while it is being built. */
         private FocusGlow glowFor(float w, float h, float corner) {
-            int key = Math.round(w);
-            if (glow == null || glowFor != key) {
-                glow = new FocusGlow(key, Math.round(h), corner, CARD_FOCUS_SCALE);
-                glowFor = key;
-            }
-            return glow;
+            return glows.get(Math.round(w), Math.round(h), corner, CARD_FOCUS_SCALE);
         }
 
         private CharSequence fit(String label, float maxW) {
@@ -493,14 +503,15 @@ final class HoldHomePanel {
                 Bitmap a = art.length > i ? art[i] : null;
                 boolean usable = a != null && !a.isRecycled();
                 Source src = openSource;
-                if (sel && usable && (src == null || !src.panelArtIsBare(a))) {
+                FocusGlow glow = sel ? glowFor(w, h, corner * s) : null;
+                if (glow != null && usable && (src == null || !src.panelArtIsBare(a))) {
                     int color;
                     try {
-                        color = FocusGlow.glowColor(a);
+                        color = FocusGlow.colorOf(a);
                     } catch (RuntimeException e) {   // a hardware bitmap can't be read
                         color = 0xFF808080;
                     }
-                    glowFor(w, h, corner * s).draw(c, left, top, color);
+                    glow.draw(c, left, top, color);
                 }
                 r.set(left, top, left + w, top + h);
                 if (usable) {

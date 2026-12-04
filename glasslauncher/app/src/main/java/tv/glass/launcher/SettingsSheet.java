@@ -1244,8 +1244,16 @@ final class SettingsSheet {
         }
         // M2: a state no longer drawn as a second line is still spoken.
         boolean hasSpoken = row.spoken != null && row.spoken.length() > 0;
-        v.root.setContentDescription(hasSpoken
-                ? row.label + ", " + row.spoken.toString().replace(" · ", ", ") : null);
+        CharSequence spoken = hasSpoken ? row.spoken.toString().replace(" · ", ", ") : null;
+        if (!ccMode && row.kind != KIND_SECTION) {
+            // A full-screen row has no description line (it shows in the
+            // side pane), so TalkBack hears it here, with the value minus
+            // its ‹ › and › marks.
+            v.root.setContentDescription(SettingsPageColors.spokenRow(
+                    row.label, row.value, spoken, row.description));
+        } else {
+            v.root.setContentDescription(hasSpoken ? row.label + ", " + spoken : null);
+        }
         if (v.value != null) {
             boolean hasValue = row.value != null && row.value.length() > 0;
             v.value.setVisibility(hasValue ? View.VISIBLE : View.GONE);

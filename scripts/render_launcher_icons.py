@@ -2,9 +2,9 @@
 # Render Glass Launcher's raster icon assets.
 #
 # The adaptive icon (res/drawable/ic_launcher_background.xml +
-# ic_launcher_foreground.xml) is what every device on minSdk 26 shows.
-# This script draws the same composition with numpy for the legacy
-# square PNGs (res/mipmap-*/ic_launcher.png, 48-192 px), and writes the
+# ic_launcher_foreground.xml) is what every device on minSdk 26 shows, so
+# the app ships no PNG icons. This script draws the same composition with
+# numpy for the README's 192 px square icon (docs/icon.png), and writes the
 # Android TV banner (res/drawable/banner.xml) as a vector that reuses the
 # foreground artwork plus the two-line "Glass Launcher" wordmark as glyph
 # outlines.
@@ -32,7 +32,7 @@ from PIL import Image
 
 RES = os.path.join("glasslauncher", "app", "src", "main", "res")
 
-DENSITIES = [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]
+README_ICON = (os.path.join("docs", "icon.png"), 192)
 
 BG_A = (0x12, 0x3A, 0x4C)
 BG_B = (0x07, 0x12, 0x1C)
@@ -256,10 +256,9 @@ def main():
     if args.preview:
         preview_sheet(args.preview)
         return
-    for folder, size in DENSITIES:
-        out = os.path.join(RES, f"mipmap-{folder}", "ic_launcher.png")
-        legacy_icon(size).save(out, optimize=True)
-        print("wrote", out)
+    out, size = README_ICON
+    legacy_icon(size).save(out, optimize=True)
+    print("wrote", out)
     if args.font:
         write_banner(args.font)
 
