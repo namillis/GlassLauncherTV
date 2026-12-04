@@ -249,6 +249,30 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 if (keyCode == KeyEvent.KEYCODE_HOME && isDown && event.getRepeatCount() > 0) {
                     return true;   // the opening press, still held
                 }
+                // A remote button with an action does its own job over the
+                // bar, not the TV's: a Quick bar button closes the bar, any
+                // other closes it and runs its action.
+                if (isDown && event.getRepeatCount() == 0 && RemoteButtons.isRemappable(keyCode)) {
+                    String value = shortcutKeys.get(keyCode);
+                    boolean inFront = LauncherActivity.inFront;
+                    if (HomeOverridePlan.takesShortcut(value != null, shortcutsAnyApp, inFront)
+                            && !(inFront && appKnownGone(value))) {
+                        boolean taken = true;
+                        if (RemoteButtons.QUICK_BAR.equals(value)) {
+                            p.hide();
+                        } else {
+                            p.hideNow();
+                            if (inFront) {
+                                handler.post(() -> LauncherActivity.runRemoteButtonInFront(keyCode));
+                            } else {
+                                taken = runRemoteButton(value);
+                            }
+                        }
+                        if (taken) swallowUpKey = keyCode;
+                        updateKeyFiltering();
+                        return taken;
+                    }
+                }
                 boolean consume = HoldHomePanelModel.consumes(p.onKey(event));
                 if (consume && isDown) swallowUpKey = keyCode;
                 if (!isDown && keyCode == swallowUpKey) swallowUpKey = -1;
@@ -274,6 +298,9 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 if (capture && inFront) {
                     // Glass shows "Add a button"; it takes this button.
                 } else if (!HomeOverridePlan.takesShortcut(value != null, shortcutsAnyApp, inFront)) {
+                    return false;
+                } else if (inFront && appKnownGone(value)) {
+                    // The press does its own job; Glass drops the binding.
                     return false;
                 } else if (!inFront && !runRemoteButton(value)) {
                     return false;
@@ -488,6 +515,15 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 break;
         }
         return true;
+    }
+
+    /** A button set to an app this TV no longer has. Over Glass the service
+     *  leaves such a press alone, so it isn't used up for nothing; Glass
+     *  drops the binding once its own app list shows the app is gone. */
+    private boolean appKnownGone(String value) {
+        if (value == null || RemoteButtons.isAction(value)) return false;
+        BarAppSource b = barApps;
+        return b != null && b.hasApps() && b.appFor(value) == null;
     }
 
     /** The Quick bar (the hold-Home bar), now. */
