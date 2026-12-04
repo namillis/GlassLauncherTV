@@ -174,8 +174,6 @@ final class SettingsSheet {
         Runnable activate;
         Runnable longActivate;
         IntConsumer step;
-        /** Draw {@link #iconRes} in its own colors (the Glass app icon), not tinted. */
-        boolean keepColors;
 
         Row(String key, CharSequence label) {
             this.key = key;
@@ -232,8 +230,6 @@ final class SettingsSheet {
         Row iconView(View view, int sizeDp) { iconView = view; iconSizeDp = sizeDp; return this; }
         /** A white vector icon, tinted with the row text. */
         Row iconRes(int res) { iconRes = res; return this; }
-        /** An icon drawn in its own colors (the Glass app icon). */
-        Row colorIcon(int res) { iconRes = res; keepColors = true; return this; }
         Row onActivate(Runnable action) { activate = action; return this; }
         /** Hold-OK action. A row with one runs {@link #activate} when OK is
          *  released instead of when it goes down. */
@@ -1314,8 +1310,7 @@ final class SettingsSheet {
         int text = sel ? EdgeGlassStyle.SELECTED_TEXT : CC_LABEL;
         switch (row.kind) {
             case KIND_BUTTON:
-                if (row.keepColors) v.glyph.clearColorFilter();
-                else v.glyph.setColorFilter(text);
+                v.glyph.setColorFilter(text);
                 v.label.setTextColor(CC_LABEL);
                 // A button that can't work right now (Sleep without the
                 // Home button service) fades; OK says why.
@@ -1336,10 +1331,7 @@ final class SettingsSheet {
                 v.description.setAlpha(tileAlpha);
                 break;
             default:
-                if (v.glyph != null) {
-                    if (row.keepColors) v.glyph.clearColorFilter();
-                    else v.glyph.setColorFilter(text);
-                }
+                if (v.glyph != null) v.glyph.setColorFilter(text);
                 v.value.setText(row.value);
                 v.value.setTextColor(sel ? EdgeGlassStyle.SELECTED_TEXT : CC_MUTED);
                 break;
@@ -1352,10 +1344,7 @@ final class SettingsSheet {
         v.bg.set(sel, sel ? 0 : SettingsPageColors.ROW_FILL);
         int text = sel ? SettingsPageColors.LABEL_FOCUSED : SettingsPageColors.LABEL;
         v.label.setTextColor(text);
-        if (v.glyph != null) {
-            if (row.keepColors) v.glyph.clearColorFilter();
-            else v.glyph.setColorFilter(text);
-        }
+        if (v.glyph != null) v.glyph.setColorFilter(text);
         if (v.iconView != null) v.iconView.setSelected(sel);
         CharSequence value = SettingsPageColors.pageValue(row.value, sel);
         v.value.setText(value);
