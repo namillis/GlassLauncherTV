@@ -120,6 +120,8 @@ public class ClockFormatterTest {
         assertEquals(s[1] + "3:05", ClockFormatter.time12(15, 5, true, ja, r));
         assertArrayEquals(new int[]{0, s[1].length()}, r);
         assertEquals(s[0] + "0:10", ClockFormatter.time12(0, 10, true, ja, r));
+        // Without the marker the hour reads 12, as in English.
+        assertEquals("12:10", ClockFormatter.time12(0, 10, false, ja, r));
     }
 
     @Test public void amPm_spanishTrailsAfterASpace() {

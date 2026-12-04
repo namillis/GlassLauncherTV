@@ -257,11 +257,12 @@ final class ClockFormatter {
      */
     static String time12(int hourOfDay, int minute, boolean showAmPm, AmPm amPm, int[] markerRange) {
         boolean pm = hourOfDay >= 12;
-        int hour = hourOfDay % 12;
-        if (hour == 0 && (amPm == null || !amPm.zeroBased)) hour = 12;
         StringBuilder sb = new StringBuilder(16);
         String marker = !showAmPm ? null
                 : amPm == null ? (pm ? "PM" : "AM") : (pm ? amPm.pm : amPm.am);
+        // 0-11 hours only read right next to the marker.
+        int hour = hourOfDay % 12;
+        if (hour == 0 && (marker == null || amPm == null || !amPm.zeroBased)) hour = 12;
         markerRange[0] = markerRange[1] = 0;
         if (marker != null && amPm != null && amPm.leads) {
             sb.append(marker);
