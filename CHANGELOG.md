@@ -138,7 +138,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   Control Center: separate glass tiles over a blur of your wallpaper for
   Wi-Fi or Ethernet, Bluetooth, TV inputs and the TV's picture menu (on TVs
   that have them), Sleep timer and Screensaver, then **Glass settings** (the
-  Glass icon) and **TV settings** (Android's gear), then Sleep and
+  Glass icon drawn in white like the other icons) and **TV settings**
+  (Android's gear), then Sleep and
   Accessibility buttons (#40). With Use system wallpaper
   on it keeps the solid dark look (#58). Every settings page, and
   Bluetooth, opens as a full-screen list with values in gray. On Android

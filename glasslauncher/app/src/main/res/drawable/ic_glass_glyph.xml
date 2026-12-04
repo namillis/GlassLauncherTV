@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Glass app icon as a one-color glyph, 24 x 24 like the other ic_cc_
+  glyphs, for the Control Center's Glass settings row. Same shapes as
+  ic_launcher_foreground: an orb behind a 5:3 glass card, the orb peeking
+  out above and to the right. The card is an outline with a faint frost,
+  and the orb shows through it faintly, so the card reads as clear glass.
+  Every part is white with its own alpha; the row tints it with
+  SRC_ATOP, which keeps the alphas.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Frost inside the card. -->
+    <path
+        android:fillColor="#1FFFFFFF"
+        android:pathData="M5,10.5 H17.5 A2.5,2.5 0 0 1 20,13 V18.5 A2.5,2.5 0 0 1 17.5,21 H5 A2.5,2.5 0 0 1 2.5,18.5 V13 A2.5,2.5 0 0 1 5,10.5 Z" />
+
+    <!-- The orb seen through the card. -->
+    <group>
+        <clip-path android:pathData="M5,10.5 H17.5 A2.5,2.5 0 0 1 20,13 V18.5 A2.5,2.5 0 0 1 17.5,21 H5 A2.5,2.5 0 0 1 2.5,18.5 V13 A2.5,2.5 0 0 1 5,10.5 Z" />
+        <path
+            android:fillColor="#66FFFFFF"
+            android:pathData="M10.5,8.5 A6,6 0 1 1 22.5,8.5 A6,6 0 1 1 10.5,8.5 Z" />
+    </group>
+
+    <!-- The orb outside the card, with a small gap around the card's edge:
+         the orb minus a copy of the card grown by 1.7. -->
+    <group>
+        <clip-path android:pathData="M10.5,8.5 A6,6 0 1 1 22.5,8.5 A6,6 0 1 1 10.5,8.5 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M10.5,8.5 A6,6 0 1 1 22.5,8.5 A6,6 0 1 1 10.5,8.5 Z M5,8.8 H17.5 A4.2,4.2 0 0 1 21.7,13 V18.5 A4.2,4.2 0 0 1 17.5,22.7 H5 A4.2,4.2 0 0 1 0.8,18.5 V13 A4.2,4.2 0 0 1 5,8.8 Z" />
+    </group>
+
+    <!-- The card's edge. -->
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M5,10.5 H17.5 A2.5,2.5 0 0 1 20,13 V18.5 A2.5,2.5 0 0 1 17.5,21 H5 A2.5,2.5 0 0 1 2.5,18.5 V13 A2.5,2.5 0 0 1 5,10.5 Z" />
+
+</vector>

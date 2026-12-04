@@ -8750,11 +8750,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         SettingsSheet.Page page = new SettingsSheet.Page("home",
                 getString(R.string.settings_title_cc), getString(R.string.settings_hint_grid), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>(controlCenterTiles());
-            // The Glass icon in its own colors, against Android's gray gear,
-            // so the two settings rows can't be mistaken for each other.
+            // The Glass icon as a white glyph like the panel's others, next
+            // to Android's gear, so the two settings rows can't be mistaken
+            // for each other.
             rows.add(new SettingsSheet.Row(ControlCenterLayout.GLASS_SETTINGS,
                     getString(R.string.cc_glass_settings))
-                    .colorIcon(R.mipmap.ic_launcher)
+                    .iconRes(R.drawable.ic_glass_glyph)
                     .value("›", SettingsSheet.VALUE_LINK)
                     .onActivate(() -> settingsSheet.push(settingsRootPage())));
             rows.add(new SettingsSheet.Row(ControlCenterLayout.TV_SETTINGS,
