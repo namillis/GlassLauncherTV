@@ -46,14 +46,14 @@ The home screen shows your wallpaper, the clock, and one row of favorite apps on
     </td>
     <td align="center">
       <a href="docs/screenshots/quick-bar.jpg">
-        <img src="docs/screenshots/quick-bar.jpg" alt="The Quick bar over Big Buck Bunny playing in VLC: seven recent apps, then Home, Bluetooth, Sleep and Control Center buttons" width="460" loading="lazy" />
+        <img src="docs/screenshots/quick-bar.jpg" alt="The Quick bar over a live channel in Pluto TV: seven recent apps, then Home, Bluetooth, Sleep and Control Center buttons" width="460" loading="lazy" />
       </a><br/><sub><b>Quick bar (hold Home in any app)</b></sub>
     </td>
   </tr>
   <tr>
     <td align="center">
       <a href="docs/screenshots/app-menu.jpg">
-        <img src="docs/screenshots/app-menu.jpg" alt="The Hold OK menu on VLC: Hide, Change icon, Rename, App info, Uninstall and Move" width="460" loading="lazy" />
+        <img src="docs/screenshots/app-menu.jpg" alt="The Hold OK menu on HBO Max: Hide, Change icon, Rename, App info, Uninstall and Move" width="460" loading="lazy" />
       </a><br/><sub><b>Hold OK on an app</b></sub>
     </td>
     <td align="center">
@@ -65,7 +65,7 @@ The home screen shows your wallpaper, the clock, and one row of favorite apps on
 </table>
 </div>
 
-<sub><i>Shown on the Android TV emulator with YouTube, the Play Store and 16 open-source TV apps. Big Buck Bunny © Blender Foundation, <a href="https://peach.blender.org">peach.blender.org</a>, CC BY 3.0.</i></sub>
+<sub><i>Shown on the Android TV emulator with apps from the Play Store. App names and logos belong to their owners.</i></sub>
 
 ## What it does
 
