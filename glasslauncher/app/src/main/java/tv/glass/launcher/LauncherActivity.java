@@ -9229,8 +9229,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** "Hold Home": the Quick bar (the hold-Home bar) or Android's recent
-     *  apps. It needs the Home button service; without it the row fades and
-     *  OK opens the Home button page. */
+     *  apps. It needs the Home button service running; when it is off or
+     *  stopped (TCL after an update) the row fades and OK opens the Home
+     *  button page, which offers Restart. Same test as Sleep. */
     private SettingsSheet.Row holdHomeRow() {
         boolean bar = holdHomeOn();
         SettingsSheet.Row row = new SettingsSheet.Row("hold_home", getString(R.string.settings_row_hold_home))
@@ -9239,7 +9240,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 .value(stepper(getString(bar ? R.string.settings_value_quick_bar
                         : R.string.settings_value_android_recents)), SettingsSheet.VALUE_ACCENT)
                 .onStep(direction -> toggleHoldHome());
-        if (!isHomeButtonServiceEnabled()) {
+        if (!HomeButtonService.isConnected()) {
             row.description(getString(R.string.settings_desc_needs_home_button))
                     .dimmed(true)
                     .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
@@ -9430,15 +9431,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** "Works in any app" (off by default): assigned buttons open their app
-     *  from other apps too, through the Home button service. Without the
-     *  service the row says so, and OK opens the Home button page. */
+     *  from other apps too, through the Home button service. When it is off
+     *  or stopped the row says so, and OK opens the Home button page. */
     private SettingsSheet.Row shortcutsAnyAppRow() {
         boolean on = shortcutsAnyAppOn();
         SettingsSheet.Row row = onOffRow("shortcuts_any_app", R.string.settings_row_shortcuts_any_app,
                 on ? R.string.settings_desc_shortcuts_any_app_on
                    : R.string.settings_desc_shortcuts_any_app_off,
                 on, this::toggleShortcutsAnyApp).gapBefore();
-        if (!isHomeButtonServiceEnabled()) {
+        if (!HomeButtonService.isConnected()) {
             row.description(getString(R.string.settings_desc_needs_home_button))
                     .dimmed(true)
                     .onActivate(() -> settingsSheet.push(settingsHomeButtonPage()));
@@ -9448,12 +9449,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private boolean shortcutsAnyAppOn() {
         return prefs.getBoolean(KEY_SHORTCUTS_ANY_APP, false);
-    }
-
-    /** The service needs to catch shortcut buttons: the setting is on and at
-     *  least one button is assigned. */
-    private boolean shortcutsAnyAppActive() {
-        return shortcutsAnyAppOn() && keyMap.size() > 0;
     }
 
     private void toggleShortcutsAnyApp() {
@@ -9590,7 +9585,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** The service is doing real work when it is on AND Glass is not already
-     *  the default Home, hold-Home is on, or Button shortcuts work in any app. */
+     *  the default Home, or something else uses it ({@link #serviceInUse}). */
     private boolean homeButtonActive() {
         return homeButtonStatus() == HomeOverridePlan.Status.ON;
     }
@@ -9600,7 +9595,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private HomeOverridePlan.Status homeButtonStatus() {
         return HomeOverridePlan.status(isHomeButtonServiceEnabled(),
                 HomeButtonService.isConnected(), glassIsDefaultHome(), holdHomeOn(),
-                shortcutsAnyAppActive());
+                serviceInUse());
+    }
+
+    /** Besides Hold Home, what needs the Home button service with Glass as
+     *  the default Home: remote buttons with an action (TCL's app buttons
+     *  only reach Glass through it, and Works in any app), the Quick bar
+     *  and Sleep, and the Sleep timer on Android 9+. */
+    private boolean serviceInUse() {
+        return keyMap.size() > 0 || Build.VERSION.SDK_INT >= Build.VERSION_CODES.P;
     }
 
     /** The Hold Home setting, Quick bar (on, the default) or Android recents. The service
@@ -10096,7 +10099,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 getString(R.string.settings_row_bar_apps))
                 .description(getString(desc))
                 .value(stepper(getString(value)), SettingsSheet.VALUE_ACCENT)
-                .dimmed(!holdHomeOn() || !isHomeButtonServiceEnabled())
+                .dimmed(!holdHomeOn() || !HomeButtonService.isConnected())
                 .onStep(this::stepBarApps);
         return needsAccess ? row.onActivate(this::openUsageAccessSettings) : row;
     }
