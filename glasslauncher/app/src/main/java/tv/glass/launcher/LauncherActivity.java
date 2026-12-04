@@ -8811,10 +8811,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     /** Redraw the open sheet when the Sleep timer's minutes left change, so
      *  the tile and the page count down. Rescheduled by each redraw; stops
-     *  with the timer or once the sheet is closed. */
+     *  with the timer or once the sheet is closed. Only the two pages that
+     *  show the time are redrawn, not whatever page is open by then. */
     private final Runnable sleepTimerRedraw = () -> {
         SettingsSheet sheet = settingsSheet;
-        if (!destroyed && sheet != null && sheet.isShowing()) refreshSettingsRows();
+        if (destroyed || sheet == null || !sheet.isShowing()) return;
+        String page = sheet.pageId();
+        if ("home".equals(page) || "sleep_timer".equals(page)) refreshSettingsRows();
     };
 
     private void scheduleSleepTimerRedraw(long due, long now) {
