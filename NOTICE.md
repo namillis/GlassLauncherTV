@@ -81,7 +81,10 @@ A copy of the Apache License 2.0 is available at
 The app bundles the [Inter](https://rsms.me/inter/) typeface, version 4.1
 (`glasslauncher/app/src/main/res/font/inter_*.ttf`: Light, Regular, Medium
 and SemiBold), Copyright 2016 The Inter Project Authors, under the SIL Open
-Font License 1.1 (see [Inter-LICENSE.txt](./Inter-LICENSE.txt)).
+Font License 1.1 (see [Inter-LICENSE.txt](./Inter-LICENSE.txt)). The bundled
+files are subsets of the release fonts, cut down to Latin, Greek and Cyrillic
+by `scripts/subset_fonts.sh`, which also says where the originals come from.
+The license names no Reserved Font Name.
 
 The website in `site/` uses the [Inter](https://rsms.me/inter/) typeface,
 Copyright 2020 The Inter Project Authors, under the SIL Open Font License 1.1

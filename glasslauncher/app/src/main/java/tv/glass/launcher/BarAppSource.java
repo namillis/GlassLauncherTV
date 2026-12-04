@@ -263,6 +263,7 @@ final class BarAppSource implements HoldHomePanel.Source {
                     }
                     bmp = BannerArt.render(ctx, pm, app, customIcons, s.plate,
                             s.artW, s.artH, s.artCorner, density, bare);
+                    FocusGlow.prepareColor(bmp);   // the Quick bar's glow color
                 } catch (OutOfMemoryError | RuntimeException e) {
                     Log.w(TAG, "banner " + key, e);
                 }

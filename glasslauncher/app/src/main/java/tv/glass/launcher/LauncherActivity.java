@@ -91,7 +91,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
-    private static final int    ICON_DP        = 80;   // round chip/list icon cache size
+    /** Round icon cache size. Its only consumers are the settings lists'
+     *  app rows (smallIconFor, onIconLoaded), which draw it at px(40) = 20 dp;
+     *  rendering at that size means it is never scaled. */
+    private static final int    ICON_DP        = 20;
     private static final int    RING_STROKE_DP = 3;
     // TV-style 5:3 banner tiles, sized dynamically from the screen width and
     // selected 4–7 column count (see computeTileDims()).
@@ -390,8 +393,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             int rl = Math.round(r[0] * sx), rt = Math.round(r[1] * sy);
             int rw = Math.max(1, Math.round((r[2] - r[0]) * sx));
             int rh = Math.max(1, Math.round((r[3] - r[1]) * sy));
-            int[] src = new int[rw * rh];
-            atlas.getPixels(src, 0, rw, rl, rt, rw, rh);
+            // Read only the part of the region the 5x5 windows below can reach.
+            int ax0 = Integer.MAX_VALUE, ax1 = Integer.MIN_VALUE;
+            for (int i = 0; i < mw; i++) {
+                int ax = Math.round((x - pad + (i + 0.5f) * bw / mw) * rw / screenW);
+                ax0 = Math.min(ax0, ax);
+                ax1 = Math.max(ax1, ax);
+            }
+            int ay0 = Integer.MAX_VALUE, ay1 = Integer.MIN_VALUE;
+            for (int j = 0; j < mh; j++) {
+                int ay = Math.round((y - pad + (j + 0.5f) * bh / mh) * rh / screenH);
+                ay0 = Math.min(ay0, ay);
+                ay1 = Math.max(ay1, ay);
+            }
+            int sx0 = Math.max(0, Math.min(rw - 1, ax0 - 2));
+            int sx1 = Math.max(0, Math.min(rw - 1, ax1 + 2));
+            int sy0 = Math.max(0, Math.min(rh - 1, ay0 - 2));
+            int sy1 = Math.max(0, Math.min(rh - 1, ay1 + 2));
+            int sw = sx1 - sx0 + 1, sh = sy1 - sy0 + 1;
+            int[] src = new int[sw * sh];
+            atlas.getPixels(src, 0, sw, rl + sx0, rt + sy0, sw, sh);
             int[] out = new int[mw * mh];
             // A short name over a busy picture (bright twigs on dark
             // branches) is read against its brightest part, which the blur
@@ -419,7 +440,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         int yy = Math.max(0, Math.min(rh - 1, ay + oy));
                         for (int ox = -2; ox <= 2; ox++) {
                             int xx = Math.max(0, Math.min(rw - 1, ax + ox));
-                            int c = src[yy * rw + xx];
+                            int c = src[(yy - sy0) * sw + (xx - sx0)];
                             a = Math.max(a, TvGlass.scrimAlpha(Math.round(((c >> 16) & 0xff) * dim),
                                     Math.round(((c >> 8) & 0xff) * dim), Math.round((c & 0xff) * dim)));
                         }
@@ -584,6 +605,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // clockHandler). The clock runnable is the only "named" callback; we
     // use clockTick as the token for removeCallbacks.
     private final Handler uiHandler    = new Handler(Looper.getMainLooper());
+    /** The focus glow of the home row and All apps cards, built off the UI
+     *  thread. When it is ready, the focused card redraws with it. */
+    private final FocusGlow.Cache focusGlows = new FocusGlow.Cache(() -> {
+        View f = getCurrentFocus();
+        if (f != null) f.invalidate();
+    });
     private       boolean clockRunning = false;
 
     // Clock formatter encapsulates all the per-tick allocation hygiene
@@ -2371,6 +2398,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 && AppUsage.sanitizeSort(allAppsSort) == AppUsage.SORT_RECENT) {
             reorderRow(AppUsage.withUse(rowUsage, pkg, System.currentTimeMillis()), pkg);
         }
+        trimWhileHidden();   // after the reorder, so the row it keeps is the new one
     }
 
     @Override
@@ -2389,6 +2417,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         uiPaused = true;
         stopClock();
         unregisterTimeReceiver();
+        unregisterNetworkCallback();   // onResume registers again and refreshes
+        unregisterBtReceiver();
         uiHandler.removeCallbacks(slideshowTick);   // stop slideshow rotation while backgrounded
         cancelAndRestoreIdleHide();                 // restore UI instantly, cancel timer
         // v1.5.x: if the drawer is open when we pause, persist any in-progress
@@ -2626,6 +2656,38 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() / 2); }
         else if (level >= TRIM_MEMORY_BACKGROUND) { iconCache.trimToSize(iconCache.maxSize() * 3 / 4);
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() * 3 / 4); }
+        // No UI_HIDDEN case: onStop calls trimWhileHidden, see there.
+    }
+
+    /** Glass just left the screen (onStop). Give back what is quick to
+     *  rebuild: the round icons (only the settings lists use them, and they
+     *  reload from the disk cache) and every banner tile except the home
+     *  row's. The wallpaper and glass atlas stay, so the return to Home is
+     *  instant.
+     *  <p>This runs from onStop, not on TRIM_MEMORY_UI_HIDDEN: while the Home
+     *  button service is bound, Glass's process stays in the bound
+     *  foreground service state with another app in front, and
+     *  ActivityManager never sends UI_HIDDEN (seen on the API 34 emulator:
+     *  pendingUiClean stays true). The service also keeps the process
+     *  alive, so the higher trim levels may never come either. */
+    private void trimWhileHidden() {
+        LruCache<String, Bitmap> icons = iconCache;
+        if (icons != null) icons.evictAll();
+        trimBannersToHomeRow();
+    }
+
+    /** Drop every cached banner tile that the home row is not showing. */
+    private void trimBannersToHomeRow() {
+        LruCache<String, Bitmap> cache = bannerCache;
+        if (cache == null) return;
+        ArraySet<String> keep = new ArraySet<>();
+        RecyclingShelfView sv = shelf;
+        if (sv != null) {
+            for (int i = 0, n = sv.displayed.size(); i < n; i++) keep.add(sv.displayed.get(i).packageName);
+        }
+        for (String key : cache.snapshot().keySet()) {
+            if (!keep.contains(key)) cache.remove(key);
+        }
     }
 
     @Override public void onWindowFocusChanged(boolean h) { super.onWindowFocusChanged(h); if (h) hideSystemUI(); }
@@ -4486,11 +4548,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             if (GlassPath.hideGlass()) return;
             View v = (View) cb;
-            v.getLocationOnScreen(loc);
+            unscaledLocationOnScreen(v, loc);
             int[] r = TvGlass.region(TvGlass.MATERIALS[TvGlass.MENU].source, screenW, screenH);
             float rw = r[2] - r[0], rh = r[3] - r[1];
             // On-screen box of the drawable (the view may be scaled while it
-            // pops in; sample what is under its unscaled box).
+            // pops in; sample what is under its unscaled box, so the pop-in
+            // bakes once).
             float fl = r[0] + (loc[0] + b.left) * rw / screenW;
             float ft = r[1] + (loc[1] + b.top) * rh / screenH;
             float fr = r[0] + (loc[0] + b.right) * rw / screenW;
@@ -4529,6 +4592,26 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             Rect b = getBounds();
             if (b.isEmpty()) outline.setEmpty();
             else outline.setRoundRect(b, radius);
+        }
+
+        /** Like {@link View#getLocationOnScreen} without any view's scale or
+         *  translation: the layout position (less parent scroll) plus the
+         *  window's own offset. Equal to it once the pop-in has finished. */
+        private void unscaledLocationOnScreen(View v, int[] out) {
+            int x = 0, y = 0;
+            View p = v;
+            while (true) {
+                x += p.getLeft();
+                y += p.getTop();
+                if (!(p.getParent() instanceof View)) break;
+                View parent = (View) p.getParent();
+                x -= parent.getScrollX();
+                y -= parent.getScrollY();
+                p = parent;
+            }
+            p.getLocationOnScreen(out);   // the window's offset; the decor view is never scaled
+            out[0] += x - p.getLeft();
+            out[1] += y - p.getTop();
         }
 
         @Override public boolean getPadding(Rect padding) { return slate.getPadding(padding); }
@@ -4673,18 +4756,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             stretchAnim.start();
         }
 
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every cell (they share the card size); rebuilt
-         *  when the card size or corner setting changes. */
+        /** One glow mask for every cell (they share the card size), or null
+         *  while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         // Any focus move in the window: into, within or out of the row (a
@@ -5979,12 +6054,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // logo with no card behind it has no surface to catch the light.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -6149,18 +6225,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         private final int[] plateLoc = new int[2];
         private final int[] plateLayerLoc = new int[2];
         private Bitmap plateFillFor;
-        private FocusGlow focusGlow;
-        private long focusGlowKey;
-
-        /** One glow mask for every drawer cell (they share the card size);
-         *  rebuilt when the card size or corner setting changes. */
+        /** One glow mask for every drawer cell (they share the card size), or
+         *  null while it is being built for a new card size or corner setting. */
         FocusGlow focusGlow() {
-            long key = ((long) tileWpx << 40) | ((long) bannerHpx << 20) | tileCornerPx;
-            if (focusGlow == null || key != focusGlowKey) {
-                focusGlow = new FocusGlow(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
-                focusGlowKey = key;
-            }
-            return focusGlow;
+            return focusGlows.get(tileWpx, bannerHpx, tileCornerPx, FOCUS_SCALE);
         }
 
         int     focusedIndex = 0;
@@ -7305,12 +7373,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 // Glow (X6, as on the home row), card, then sheen.
                 boolean lit = isFocused() && !rebuildingApps && !reorderMode
                         && !freeFormTiles.contains(iconBitmap);
-                if (lit && iconBitmap != null && !iconBitmap.isRecycled()) {
+                FocusGlow glow = focusGlow();   // asked on every draw, so it is built early
+                if (lit && glow != null && iconBitmap != null && !iconBitmap.isRecycled()) {
                     if (glowFor != iconBitmap) {
                         glowFor = iconBitmap;
-                        glowColor = FocusGlow.glowColor(iconBitmap);
+                        glowColor = FocusGlow.colorOf(iconBitmap);
                     }
-                    focusGlow().draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
+                    glow.draw(canvas, cx - bannerW / 2f, icy - bannerH / 2f, glowColor);
                 }
                 drawIcon(canvas, cx, icy);
                 if (lit) {
@@ -10371,8 +10440,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  app provides one, else a generated tile (icon on a tinted rounded
      *  rect). Always returns a {@code BANNER_W × BANNER_H} bitmap (or null). */
     private Bitmap loadBannerBlocking(AppInfo app) {
-        return BannerArt.render(this, pm, app, customIconStore, customIconBackground,
+        Bitmap tile = BannerArt.render(this, pm, app, customIconStore, customIconBackground,
                 tileWpx, bannerHpx, tileCornerPx, density, freeFormTiles);
+        FocusGlow.prepareColor(tile);   // here on the worker, not in onDraw
+        return tile;
     }
 
     private void preWarmBanner(AppInfo app) {
@@ -11945,7 +12016,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // The on-disk icon cache. Constructed BEFORE iconCache so the
         // icon-load executor tasks can read from / write to it. Owns
         // its own write executor; shut down in onDestroy().
-        iconDiskCache = new IconDiskCache(this);
+        iconDiskCache = new IconDiskCache(this, dp(ICON_DP));
         // The in-memory icon cache. Pure LRU, no create() fallback —
         // the disk lookup is performed inside {@link #loadIconBlocking}
         // on the iconExecutor's worker thread. Earlier drafts wired the

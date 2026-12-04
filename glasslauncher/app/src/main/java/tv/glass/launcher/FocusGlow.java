@@ -4,6 +4,16 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * tvOS glow under the selected home-row app (round 3, X6; approval
@@ -13,8 +23,9 @@ import android.graphics.RectF;
  *
  * <p>Drawn as one ALPHA_8 mask (the card's rounded rect, box-blurred to a
  * Gaussian of {@link #SIGMA_SCREEN_PX} screen px) tinted with the card's
- * mean color at {@link #PEAK_ALPHA}. The mask is built once per card size;
- * drawing allocates nothing. Home row only: All apps keeps its plain focus.
+ * mean color at {@link #PEAK_ALPHA}. The mask is built once per card size,
+ * off the UI thread ({@link Cache}); drawing allocates nothing. Home row
+ * only: All apps keeps its plain focus.
  */
 final class FocusGlow {
     /** Gaussian sigma of the glow on screen (1080p px): erfc falloff puts
@@ -74,6 +85,28 @@ final class FocusGlow {
         argb.recycle();
     }
 
+    /** Glow colors of card bitmaps, worked out on the worker that renders
+     *  them ({@link #prepareColor}). Weak keys: an entry goes with its bitmap. */
+    private static final Map<Bitmap, Integer> COLORS =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    /** Work out a card's glow color ahead of drawing. Call on the thread
+     *  that rendered it. */
+    static void prepareColor(Bitmap card) {
+        if (card == null || card.isRecycled() || card.getConfig() == Bitmap.Config.HARDWARE) return;
+        COLORS.put(card, glowColor(card));
+    }
+
+    /** {@link #glowColor(Bitmap)}, read from {@link #prepareColor}'s result
+     *  when there is one, else worked out now and kept. */
+    static int colorOf(Bitmap card) {
+        Integer c = COLORS.get(card);
+        if (c != null) return c;
+        int color = glowColor(card);
+        if (card != null) COLORS.put(card, color);
+        return color;
+    }
+
     /** Mean color of a card bitmap, sampled on a coarse grid. */
     static int glowColor(Bitmap card) {
         if (card == null || card.isRecycled() || card.getWidth() <= 0) return 0xFF808080;
@@ -86,6 +119,73 @@ final class FocusGlow {
             }
         }
         return glowColor(px, px.length);
+    }
+
+    /**
+     * Builds the glow for one card size on a background thread, so the
+     * blur never runs inside onDraw. UI thread only. {@link #get} returns
+     * null until the glow for the asked size is ready; the caller skips the
+     * glow for those frames, and {@code onReady} runs (UI thread) once it
+     * is, so the caller can redraw.
+     */
+    static final class Cache {
+        private static final ThreadPoolExecutor WORKER = worker();
+
+        private static ThreadPoolExecutor worker() {
+            ThreadPoolExecutor e = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS,
+                    new LinkedBlockingQueue<>());
+            e.allowCoreThreadTimeOut(true);
+            return e;
+        }
+
+        private final Handler ui = new Handler(Looper.getMainLooper());
+        private final Runnable onReady;
+        private FocusGlow glow;
+        /** The size {@link #glow} was built for, then the size being built
+         *  (or that failed to build, which is not retried). */
+        private final float[] glowSize = new float[4];
+        private final float[] askedSize = {-1, -1, -1, -1};
+
+        Cache(Runnable onReady) {
+            this.onReady = onReady;
+        }
+
+        FocusGlow get(int cardW, int cardH, float corner, float focusScale) {
+            if (glow != null && same(glowSize, cardW, cardH, corner, focusScale)) return glow;
+            if (same(askedSize, cardW, cardH, corner, focusScale)) return null;
+            set(askedSize, cardW, cardH, corner, focusScale);
+            try {
+                WORKER.execute(() -> {
+                    FocusGlow built;
+                    try {
+                        built = new FocusGlow(cardW, cardH, corner, focusScale);
+                    } catch (OutOfMemoryError | RuntimeException e) {
+                        built = null;
+                    }
+                    final FocusGlow done = built;
+                    ui.post(() -> {
+                        if (done == null || !same(askedSize, cardW, cardH, corner, focusScale)) return;
+                        glow = done;
+                        set(glowSize, cardW, cardH, corner, focusScale);
+                        onReady.run();
+                    });
+                });
+            } catch (RejectedExecutionException e) {
+                set(askedSize, -1, -1, -1, -1);   // try again on the next draw
+            }
+            return null;
+        }
+
+        private static boolean same(float[] s, int w, int h, float corner, float scale) {
+            return s[0] == w && s[1] == h && s[2] == corner && s[3] == scale;
+        }
+
+        private static void set(float[] s, float w, float h, float corner, float scale) {
+            s[0] = w;
+            s[1] = h;
+            s[2] = corner;
+            s[3] = scale;
+        }
     }
 
     /** Draw around a card whose top-left corner is at ({@code left}, {@code top}). */
