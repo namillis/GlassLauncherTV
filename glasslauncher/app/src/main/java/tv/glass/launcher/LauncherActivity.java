@@ -8377,7 +8377,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 openInputs();
                 break;
             case RemoteButtons.SLEEP:
-                if (!HomeButtonService.sleepIfRunning()) showToast(getString(R.string.toast_sleep_needs_service));
+                if (!HomeButtonService.sleepIfRunning()) showToast(getString(R.string.toast_sleep_needs_service_where));
                 break;
             case RemoteButtons.NONE:
             default:
@@ -8850,7 +8850,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private void setSleepTimer(int minutes) {
         if (!HomeButtonService.setSleepTimer(minutes)) {
             // The service stopped while the page was open.
-            showToast(getString(R.string.toast_sleep_needs_service));
+            showToast(getString(R.string.toast_sleep_needs_service_where));
         }
         SettingsSheet sheet = settingsSheet;
         if (sheet != null && "sleep_timer".equals(sheet.pageId())) {
@@ -8916,8 +8916,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     })
                     .iconRes(R.drawable.ic_btp_settings)
                     .gapBefore());
-            rows.add(SettingsSheet.Row.info("version",
-                    getString(R.string.settings_info_version, appVersionLabel())));
+            String version = appVersionName();
+            if (version != null) {
+                rows.add(SettingsSheet.Row.info("version",
+                        getString(R.string.settings_info_version, version)));
+            }
             return rows;
         });
         page.glyphFollowsFocus = true;
@@ -9139,7 +9142,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             int hidden = hiddenAppsSorted().size();
             rows.add(pageRow("hidden", R.string.settings_row_manage_hidden,
                     getString(R.string.settings_desc_hidden_apps),
-                    hidden > 0 ? Integer.toString(hidden) : getString(R.string.settings_value_none),
+                    hidden > 0 ? getResources().getQuantityString(R.plurals.settings_value_hidden, hidden, hidden)
+                            : getString(R.string.settings_value_none),
                     SettingsSheet.VALUE_LINK, () -> settingsSheet.push(settingsHiddenAppsPage())));
             rows.add(allAppsSortRow());
             return rows;
@@ -9290,6 +9294,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private String remoteActionSentence(String value) {
         if (RemoteButtons.NONE.equals(value)) return getString(R.string.remote_row_none);
         if (RemoteButtons.SLEEP.equals(value)) return getString(R.string.remote_row_sleep);
+        if (RemoteButtons.QUICK_BAR.equals(value)) return getString(R.string.remote_row_quick_bar);
         return getString(R.string.remote_row_opens, remoteActionName(value));
     }
 
@@ -9722,12 +9727,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return text.toString();
     }
 
-    private static String durationLabel(int seconds) {
-        if (seconds <= 0) return "Off";
-        if (seconds < 60) return seconds + " sec";
-        if (seconds == 90) return "1.5 min";
-        if (seconds % 60 == 0) return (seconds / 60) + " min";
-        return seconds + " sec";
+    private String durationLabel(int seconds) {
+        if (seconds <= 0) return getString(R.string.settings_value_off);
+        if (seconds == 90) return getString(R.string.settings_duration_90_seconds);
+        if (seconds >= 60 && seconds % 60 == 0) {
+            return getResources().getQuantityString(R.plurals.settings_duration_minutes,
+                    seconds / 60, seconds / 60);
+        }
+        return getResources().getQuantityString(R.plurals.settings_duration_seconds, seconds, seconds);
     }
 
     private String changePictureLabel(int value) {
@@ -9748,13 +9755,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     @SuppressWarnings("deprecation")
-    private CharSequence appVersionLabel() {
+    private String appVersionName() {
         try {
             android.content.pm.PackageInfo info = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     ? getPackageManager().getPackageInfo(getPackageName(),
                             PackageManager.PackageInfoFlags.of(0))
                     : getPackageManager().getPackageInfo(getPackageName(), 0);
-            return getString(R.string.settings_footer_version, info.versionName);
+            return info.versionName;
         } catch (PackageManager.NameNotFoundException | RuntimeException e) {
             return null;
         }
@@ -9974,7 +9981,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         int title = result.success
                 ? (restore ? R.string.google_tv_restore_success_title
                            : R.string.google_tv_setup_success_title)
-                : R.string.google_tv_setup_failed_title;
+                : (restore ? R.string.google_tv_restore_failed_title
+                           : R.string.google_tv_setup_failed_title);
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(title)
                 .setMessage(result.message)
@@ -11855,9 +11863,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         timeReceiverRegistered = false;
     }
 
-    /** A remote button's name, as in "Netflix button": the colour keys,
+    /** A remote button's name, as in "Netflix button": the color keys,
      *  Menu and Subtitle from string resources, TCL's own codes on a TCL TV,
-     *  then Android's key name, then the number. */
+     *  then Android's key name, then "Button 285". */
     private String remoteButtonName(int keyCode) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_PROG_RED:    return getString(R.string.key_red);
@@ -11878,9 +11886,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return name != null ? name : getString(R.string.remote_button_number, keyCode);
     }
 
-    /** "Netflix button". */
+    /** "Netflix button", or "Button 285" for a button Android can't name. */
     private String remoteButtonLabel(int keyCode) {
-        return getString(R.string.settings_row_shortcut_button, remoteButtonName(keyCode));
+        String name = remoteButtonName(keyCode);
+        if (name.equals(getString(R.string.remote_button_number, keyCode))) return name;
+        return getString(R.string.settings_row_shortcut_button, name);
     }
 
     /** TCL's TVs: TCL as the maker or brand, or TCL Guard's Auto Launch

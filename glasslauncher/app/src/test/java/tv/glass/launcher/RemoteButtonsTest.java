@@ -72,6 +72,11 @@ public class RemoteButtonsTest {
     @Test public void androidKeyNamesReadAsWords() {
         assertEquals("TV zoom mode", RemoteButtons.prettyKeyName("KEYCODE_TV_ZOOM_MODE"));
         assertEquals("Info", RemoteButtons.prettyKeyName("KEYCODE_INFO"));
+        // Acronyms stay uppercase.
+        assertEquals("TV input HDMI 1", RemoteButtons.prettyKeyName("KEYCODE_TV_INPUT_HDMI_1"));
+        assertEquals("CC", RemoteButtons.prettyKeyName("KEYCODE_CC"));
+        assertEquals("3D mode", RemoteButtons.prettyKeyName("KEYCODE_3D_MODE"));
+        assertEquals("DVR", RemoteButtons.prettyKeyName("KEYCODE_DVR"));
         // Android gives just the number for codes it doesn't know.
         assertNull(RemoteButtons.prettyKeyName("4062"));
         assertNull(RemoteButtons.prettyKeyName("KEYCODE_"));
