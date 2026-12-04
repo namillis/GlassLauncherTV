@@ -121,13 +121,17 @@ final class KeymapStore {
      * Parse the persisted keymap for Remote buttons: any button that
      * {@link RemoteButtons#isRemappable} allows, with an app's package name
      * or a known {@link RemoteButtons} action token as its value. Entries
-     * for protected buttons, unknown tokens and corrupt tokens are dropped.
+     * for protected buttons, unknown tokens and corrupt tokens are dropped,
+     * and an old token is read in its new form ({@link RemoteButtons#upgrade}).
      *
-     * @return {@code true} if at least one entry was dropped.
+     * @return {@code true} if at least one entry was dropped or upgraded, so
+     *         the caller saves the map in its new form.
      */
     static boolean parseKeyMap(String raw, KeymapVisitor visitor) {
         final boolean[] rejected = {false};
-        boolean dropped = parseKeyMap(raw, ALL_KEYCODES, (kc, value) -> {
+        boolean dropped = parseKeyMap(raw, ALL_KEYCODES, (kc, saved) -> {
+            String value = RemoteButtons.upgrade(saved);
+            if (!value.equals(saved)) rejected[0] = true;
             if (RemoteButtons.isRemappable(kc) && RemoteButtons.isValidValue(value)) {
                 visitor.put(kc, value);
             } else {

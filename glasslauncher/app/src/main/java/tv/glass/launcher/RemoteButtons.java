@@ -24,9 +24,12 @@ final class RemoteButtons {
     /** The app grid. */
     static final String ALL_APPS = "@all_apps";
     /** The Quick bar, the hold-Home bar drawn by the Home button service;
-     *  without the service, on Glass, the Control Center. The token is the
-     *  bar's old name, kept so buttons set before the rename still work. */
-    static final String QUICK_BAR = "@control_center";
+     *  without the service, on Glass, the Control Center. */
+    static final String QUICK_BAR = "@quick_bar";
+    /** The Quick bar's token in pre-release 2.0 builds, from when the bar
+     *  was called the Control Center. {@link #upgrade} reads it as
+     *  {@link #QUICK_BAR}. */
+    static final String OLD_QUICK_BAR = "@control_center";
     /** Glass's Control Center, the corner panel on the home screen. */
     static final String CONTROL_CENTER = "@control_center_panel";
     /** The TV inputs page. */
@@ -118,6 +121,12 @@ final class RemoteButtons {
         if (!isSharedTypingKey(keyCode)) return true;
         InputDevice device = event.getDevice();
         return device == null || device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
+    }
+
+    /** A saved value in today's form: {@link #OLD_QUICK_BAR} becomes
+     *  {@link #QUICK_BAR}; anything else is returned as is. */
+    static String upgrade(String value) {
+        return OLD_QUICK_BAR.equals(value) ? QUICK_BAR : value;
     }
 
     /** One of the action tokens above (not an app). */
