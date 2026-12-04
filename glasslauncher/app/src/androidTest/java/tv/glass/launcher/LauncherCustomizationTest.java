@@ -908,7 +908,8 @@ public class LauncherCustomizationTest {
                 SettingsSheet sheet = sheet(activity);
                 assertTrue(sheet.activateKey("glass_settings"));
                 assertTrue(sheet.activateKey("apps"));
-                assertEquals(activity.getString(R.string.settings_value_open, "1"),
+                assertEquals(activity.getString(R.string.settings_value_open,
+                                activity.getResources().getQuantityString(R.plurals.settings_value_hidden, 1, 1)),
                         sheetValue(activity, "hidden"));
                 assertTrue(sheet.activateKey("hidden"));
                 assertEquals("hidden", sheet.pageId());

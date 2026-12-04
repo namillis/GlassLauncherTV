@@ -153,7 +153,7 @@ final class RemoteButtons {
      * for buttons {@link #commonName} doesn't cover: {@code "KEYCODE_TV_ZOOM_MODE"}
      * becomes {@code "TV zoom mode"}. Android returns just the number for
      * codes it doesn't know; then this returns null and the caller shows
-     * "Button 4062".
+     * "Button 285".
      */
     static String prettyKeyName(String keyCodeString) {
         if (keyCodeString == null || !keyCodeString.startsWith("KEYCODE_")) return null;
@@ -164,7 +164,14 @@ final class RemoteButtons {
             if (word.isEmpty()) continue;
             if (sb.length() > 0) sb.append(' ');
             String lower = word.toLowerCase(Locale.US);
-            sb.append("tv".equals(lower) ? "TV" : lower);
+            switch (lower) {
+                case "tv": case "hdmi": case "dvr": case "cc": case "3d":
+                    sb.append(word.toUpperCase(Locale.US));
+                    break;
+                default:
+                    sb.append(lower);
+                    break;
+            }
         }
         if (sb.length() == 0) return null;
         sb.setCharAt(0, Character.toUpperCase(sb.charAt(0)));
