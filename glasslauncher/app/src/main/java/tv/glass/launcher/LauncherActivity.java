@@ -8556,9 +8556,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             @Override public boolean canFrost() {
                 return !systemWallpaper && wallpaperCtl != null && hasBlurSource();
             }
-            @Override public Drawable textScrim() {
-                return new TextScrim(true, TvGlass.OVERLAY_DIM);
-            }
         };
     }
 
