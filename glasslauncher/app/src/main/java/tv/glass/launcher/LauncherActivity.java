@@ -2398,6 +2398,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 && AppUsage.sanitizeSort(allAppsSort) == AppUsage.SORT_RECENT) {
             reorderRow(AppUsage.withUse(rowUsage, pkg, System.currentTimeMillis()), pkg);
         }
+        trimWhileHidden();   // after the reorder, so the row it keeps is the new one
     }
 
     @Override
@@ -2655,16 +2656,24 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() / 2); }
         else if (level >= TRIM_MEMORY_BACKGROUND) { iconCache.trimToSize(iconCache.maxSize() * 3 / 4);
             if (bannerCache != null) bannerCache.trimToSize(bannerCache.maxSize() * 3 / 4); }
-        // UI_HIDDEN: Glass just left the screen. The Home button service
-        // keeps the process alive while other apps play, so the higher
-        // levels above may never come. Give back what is quick to rebuild:
-        // the round icons (only the settings lists use them, and they reload
-        // from the disk cache) and every banner tile except the home row's.
-        // The wallpaper and glass atlas stay, so the return to Home is instant.
-        else if (level >= TRIM_MEMORY_UI_HIDDEN) {
-            iconCache.evictAll();
-            trimBannersToHomeRow();
-        }
+        // No UI_HIDDEN case: onStop calls trimWhileHidden, see there.
+    }
+
+    /** Glass just left the screen (onStop). Give back what is quick to
+     *  rebuild: the round icons (only the settings lists use them, and they
+     *  reload from the disk cache) and every banner tile except the home
+     *  row's. The wallpaper and glass atlas stay, so the return to Home is
+     *  instant.
+     *  <p>This runs from onStop, not on TRIM_MEMORY_UI_HIDDEN: while the Home
+     *  button service is bound, Glass's process stays in the bound
+     *  foreground service state with another app in front, and
+     *  ActivityManager never sends UI_HIDDEN (seen on the API 34 emulator:
+     *  pendingUiClean stays true). The service also keeps the process
+     *  alive, so the higher trim levels may never come either. */
+    private void trimWhileHidden() {
+        LruCache<String, Bitmap> icons = iconCache;
+        if (icons != null) icons.evictAll();
+        trimBannersToHomeRow();
     }
 
     /** Drop every cached banner tile that the home row is not showing. */
