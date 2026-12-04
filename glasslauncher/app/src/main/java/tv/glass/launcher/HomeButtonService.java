@@ -252,7 +252,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 // A remote button with an action does its own job over the
                 // bar, not the TV's: a Quick bar button closes the bar, any
                 // other closes it and runs its action.
-                if (isDown && event.getRepeatCount() == 0 && RemoteButtons.isRemappable(keyCode)) {
+                if (isDown && event.getRepeatCount() == 0 && RemoteButtons.isRemappable(event)) {
                     String value = shortcutKeys.get(keyCode);
                     boolean inFront = LauncherActivity.inFront;
                     if (HomeOverridePlan.takesShortcut(value != null, shortcutsAnyApp, inFront)
@@ -292,7 +292,7 @@ public final class HomeButtonService extends AccessibilityService implements Hol
                 if (!isDown || (!capture && keys.size() == 0)) return false;
                 // A held button: its repeats go with the consumed DOWN.
                 if (event.getRepeatCount() > 0) return keyCode == swallowUpKey;
-                if (!RemoteButtons.isRemappable(keyCode)) return false;
+                if (!RemoteButtons.isRemappable(event)) return false;
                 boolean inFront = LauncherActivity.inFront;
                 String value = keys.get(keyCode);
                 if (capture && inFront) {

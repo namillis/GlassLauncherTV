@@ -8239,35 +8239,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return null;
     }
 
-    /** Keys the launcher must always handle itself — d-pad, confirm,
-     *  back/home, volume, power. Mapping any of these is silently
-     *  ignored so a misconfiguration can never lock the user out of
-     *  navigation.
-     *  KEYCODE_MENU is deliberately ABSENT — it's exposed as a mappable
-     *  slot in the config overlay, and the launcher never consumes it
-     *  itself, so users can repurpose it freely. */
-    private static boolean isCoreNavKey(int kc) {
-        switch (kc) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-            case KeyEvent.KEYCODE_DPAD_CENTER:
-            case KeyEvent.KEYCODE_ENTER:
-            case KeyEvent.KEYCODE_BUTTON_A:
-            case KeyEvent.KEYCODE_BUTTON_B:
-            case KeyEvent.KEYCODE_BACK:
-            case KeyEvent.KEYCODE_HOME:
-            case KeyEvent.KEYCODE_ESCAPE:
-            case KeyEvent.KEYCODE_VOLUME_UP:
-            case KeyEvent.KEYCODE_VOLUME_DOWN:
-            case KeyEvent.KEYCODE_VOLUME_MUTE:
-            case KeyEvent.KEYCODE_POWER:
-                return true;
-            default: return false;
-        }
-    }
-
     /** Activity-level key dispatch. Three responsibilities:
      *    1. While "Add a button" is open, it gets every key.
      *    2. Look up the keycode in the in-memory keyMap, on every Glass
@@ -8304,7 +8275,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
         // Remote buttons, before the settings sheet: they work there too.
         int kc = event.getKeyCode();
-        if (keyMap.size() > 0 && !isCoreNavKey(kc) && keyMap.get(kc) != null) {
+        if (keyMap.size() > 0 && keyMap.get(kc) != null && RemoteButtons.isRemappable(event)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (runRemoteButton(kc)) { remoteButtonTaken = kc; return true; }
             } else if (kc == remoteButtonTaken) {

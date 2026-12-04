@@ -131,7 +131,7 @@ final class RemoteCaptureView extends FrameLayout {
             default:
                 break;
         }
-        if (RemoteButtons.isRemappable(kc)) {
+        if (RemoteButtons.isRemappable(event)) {
             if (down) {
                 if (event.getRepeatCount() == 0) downKey = kc;
             } else if (event.getAction() == KeyEvent.ACTION_UP && kc == downKey) {

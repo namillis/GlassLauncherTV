@@ -1,5 +1,6 @@
 package tv.glass.launcher;
 
+import android.view.InputDevice;
 import android.view.KeyEvent;
 
 import java.util.Locale;
@@ -71,13 +72,52 @@ final class RemoteButtons {
             case KeyEvent.KEYCODE_VOICE_ASSIST:
                 return true;
             default:
+                return isTextKey(keyCode);
+        }
+    }
+
+    /** Keys only a keyboard has, which type text: letters, space, Tab, Del,
+     *  punctuation and the number pad. They stay text, so typing in an app
+     *  never runs a button (with Works in any app on, the Home button
+     *  service sees every key). TV remotes don't have them. */
+    static boolean isTextKey(int keyCode) {
+        if (keyCode >= KeyEvent.KEYCODE_A && keyCode <= KeyEvent.KEYCODE_PERIOD) return true;
+        if (keyCode >= KeyEvent.KEYCODE_GRAVE && keyCode <= KeyEvent.KEYCODE_AT) return true;
+        if (keyCode >= KeyEvent.KEYCODE_NUMPAD_0 && keyCode <= KeyEvent.KEYCODE_NUMPAD_RIGHT_PAREN) {
+            return true;
+        }
+        switch (keyCode) {
+            case KeyEvent.KEYCODE_TAB:
+            case KeyEvent.KEYCODE_SPACE:
+            case KeyEvent.KEYCODE_DEL:
+            case KeyEvent.KEYCODE_FORWARD_DEL:
+            case KeyEvent.KEYCODE_PLUS:
+                return true;
+            default:
                 return false;
         }
+    }
+
+    /** Keys a TV remote shares with a keyboard: the number buttons, * and #.
+     *  Remappable from a remote, but not from a full keyboard, where they
+     *  type text. */
+    static boolean isSharedTypingKey(int keyCode) {
+        return keyCode >= KeyEvent.KEYCODE_0 && keyCode <= KeyEvent.KEYCODE_POUND;
     }
 
     /** A button the user can give a new action. */
     static boolean isRemappable(int keyCode) {
         return keyCode > KeyEvent.KEYCODE_UNKNOWN && !isProtected(keyCode);
+    }
+
+    /** As above for one press: a number key typed on a full keyboard is
+     *  text, not a remote button. The device is looked up only for those. */
+    static boolean isRemappable(KeyEvent event) {
+        int keyCode = event.getKeyCode();
+        if (!isRemappable(keyCode)) return false;
+        if (!isSharedTypingKey(keyCode)) return true;
+        InputDevice device = event.getDevice();
+        return device == null || device.getKeyboardType() != InputDevice.KEYBOARD_TYPE_ALPHABETIC;
     }
 
     /** One of the action tokens above (not an app). */
