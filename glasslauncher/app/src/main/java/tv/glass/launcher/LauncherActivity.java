@@ -3554,6 +3554,17 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         return cur;
     }
 
+    /** First selection when Move is hidden: the row above Move, but never
+     *  Uninstall, so one OK on a fresh menu can't start an uninstall. */
+    private int menuStartWithoutMove() {
+        int sel = menuNavSel(RecyclingShelfView.MENU_MOVE, -1);
+        if (sel == RecyclingShelfView.MENU_UNINSTALL) {
+            int above = menuNavSel(sel, -1);
+            if (above != RecyclingShelfView.MENU_MOVE) sel = above;
+        }
+        return sel;
+    }
+
     void updateMenuHighlight() {
         ReorderHost h = menuHost; if (h == null) return;
         if (menuHide == null || menuChangeIcon == null || menuResetIcon == null
@@ -4888,7 +4899,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 LauncherActivity.this.showContextMenu(cv);
                 if (usageSorted) {
                     // Move is hidden; start on the row above it instead.
-                    menuSelection = menuNavSel(MENU_MOVE, -1);
+                    menuSelection = LauncherActivity.this.menuStartWithoutMove();
                     LauncherActivity.this.updateMenuHighlight();
                 }
             }
@@ -6885,7 +6896,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 LauncherActivity.this.showContextMenu(cv);
                 if (usageSorted) {
                     // Move is hidden; start on the row above it instead.
-                    menuSelection = menuNavSel(RecyclingShelfView.MENU_MOVE, -1);
+                    menuSelection = menuStartWithoutMove();
                     updateMenuHighlight();
                 }
             }
