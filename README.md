@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="glasslauncher/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="104" alt="Glass Launcher icon" />
+<img src="docs/icon.png" width="104" alt="Glass Launcher icon" />
 
 # Glass Launcher
 
