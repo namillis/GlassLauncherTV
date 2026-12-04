@@ -10910,7 +10910,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 customIconBackground,
                 homeOpensAllApps,
                 allAppsSort,
-                prefs.getString(KEY_CUSTOM_NAMES, ""));
+                prefs.getString(KEY_CUSTOM_NAMES, ""),
+                holdHomeOn(),
+                barApps(),
+                shortcutsAnyAppOn());
         List<String> identities = new ArrayList<>(appList.size());
         for (int i = 0, n = appList.size(); i < n; i++) identities.add(appList.get(i).packageName);
         CustomIconStore store = customIconStore;
@@ -11067,6 +11070,18 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             wrapHomeRow = p.intVal(SettingsBackup.K_WRAP_HOME_ROW, wrapHomeRow ? 1 : 0) != 0;
             ed.putBoolean(KEY_WRAP_HOME_ROW, wrapHomeRow);
         }
+        if (p.has(SettingsBackup.K_HOLD_HOME)) {
+            ed.putBoolean(HoldHomePanel.KEY_HOLD_HOME, p.intVal(SettingsBackup.K_HOLD_HOME,
+                    holdHomeOn() ? 1 : 0) != 0);
+        }
+        if (p.has(SettingsBackup.K_BAR_APPS)) {
+            ed.putInt(AppUsage.KEY_BAR_APPS, AppUsage.sanitizeBar(
+                    p.intVal(SettingsBackup.K_BAR_APPS, barApps())));
+        }
+        if (p.has(SettingsBackup.K_SHORTCUTS_ANY_APP)) {
+            ed.putBoolean(KEY_SHORTCUTS_ANY_APP, p.intVal(SettingsBackup.K_SHORTCUTS_ANY_APP,
+                    shortcutsAnyAppOn() ? 1 : 0) != 0);
+        }
         ed.apply();
         if (p.has(SettingsBackup.K_SINGLE_ROW)) singleRow = restoredSingleRow;
         if (p.has(SettingsBackup.K_LAYOUT_COLUMNS)) layoutColumns = restoredColumns;
@@ -11105,9 +11120,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // Converge the on-disk order cache with the restored order.
         saveOrder();
         // A restored usage sort needs data for the next grid open, and the
-        // single row takes the read when it lands.
+        // single row takes the read when it lands. Hold Home and Quick bar
+        // apps can need it too.
         if (singleRow && AppUsage.sortNeedsUsage(allAppsSort)) rowSortChanged = true;
         refreshUsage();
+        // The Home button service reads the key map, Hold Home and Works in
+        // any app from prefs only when asked.
+        HomeButtonService.refreshIfRunning();
 
         if (applyClock) {
             clockMode = cm;

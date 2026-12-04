@@ -20,6 +20,9 @@ import java.util.Map;
  *   card_corner_percent\t20
  *   all_apps_sort\t0
  *   custom_names\t&lt;URL-safe encoded map&gt;
+ *   hold_home_panel\t1
+ *   hold_home_apps\t0
+ *   shortcuts_any_app\t0
  * </pre>
  * Line 1 is a magic + format-version header; every following line is a
  * {@code key\tvalue} pair. The wallpaper is deliberately NOT included — it is
@@ -68,6 +71,11 @@ final class SettingsBackup {
     static final String K_HOME_OPENS_ALL_APPS = "home_opens_all_apps";
     static final String K_ALL_APPS_SORT = AppUsage.KEY_ALL_APPS_SORT;
     static final String K_CUSTOM_NAMES = "custom_names";
+    /** Added in 2.0. Older builds skip them as unknown keys, so the
+     *  version stays 2. */
+    static final String K_HOLD_HOME = HoldHomePanel.KEY_HOLD_HOME;
+    static final String K_BAR_APPS = AppUsage.KEY_BAR_APPS;
+    static final String K_SHORTCUTS_ANY_APP = LauncherActivity.KEY_SHORTCUTS_ANY_APP;
 
     /** Build the backup file text. {@code null} string values are written as
      *  empty so every key is always present in a well-formed file. */
@@ -77,7 +85,8 @@ final class SettingsBackup {
                             int focusBorderColor, boolean favoritesBackground,
                             boolean singleRow, boolean wrapHomeRow,
                             boolean customIconBackground, boolean homeOpensAllApps,
-                            int allAppsSort, String customNames) {
+                            int allAppsSort, String customNames, boolean holdHome,
+                            int barApps, boolean shortcutsAnyApp) {
         StringBuilder sb = new StringBuilder(320);
         sb.append(MAGIC).append('\t').append(VERSION).append('\n');
         line(sb, K_APP_ORDER,   appOrder);
@@ -96,6 +105,9 @@ final class SettingsBackup {
         line(sb, K_HOME_OPENS_ALL_APPS, homeOpensAllApps ? "1" : "0");
         line(sb, K_ALL_APPS_SORT, Integer.toString(allAppsSort));
         line(sb, K_CUSTOM_NAMES, customNames);
+        line(sb, K_HOLD_HOME, holdHome ? "1" : "0");
+        line(sb, K_BAR_APPS, Integer.toString(barApps));
+        line(sb, K_SHORTCUTS_ANY_APP, shortcutsAnyApp ? "1" : "0");
         return sb.toString();
     }
 
