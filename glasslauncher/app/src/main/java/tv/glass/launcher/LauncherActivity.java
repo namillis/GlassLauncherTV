@@ -7905,8 +7905,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // ── Remote-key → app shortcut routing ────────────────────────────────
 
     /** Parse the persisted keymap once at startup. The pure-Java parsing
-     *  logic — including the "drop bindings whose keycode is no longer in
-     *  {@link #SHORTCUT_KEYCODES}" rule — lives in {@link KeymapStore},
+     *  logic, including dropping buttons that {@link RemoteButtons#isRemappable}
+     *  refuses and unknown action tokens, lives in {@link KeymapStore},
      *  which is JVM-testable. The activity owns the {@link SparseArray}
      *  destination and the {@code SharedPreferences} read; the parser
      *  pushes accepted entries through the {@code keyMap::put} method
@@ -7921,9 +7921,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         if (dropped) saveKeyMap();
     }
 
-    /** Write the keymap back to SharedPreferences. Called on every
-     *  configuration change (left/right cycle in the overlay) — the user
-     *  spec requires assignments to be saved instantly with no confirm.
+    /** Write the keymap back to SharedPreferences. Called whenever a
+     *  button's action changes on the Remote page, so it is saved at once
+     *  with no confirm.
      *
      *  Two array allocations per save (one int[], one String[]) feed the
      *  testable {@link KeymapStore#serializeKeyMap} signature. The save

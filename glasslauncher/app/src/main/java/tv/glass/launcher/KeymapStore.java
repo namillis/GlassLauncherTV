@@ -5,11 +5,12 @@ package tv.glass.launcher;
  * sets stored in {@code SharedPreferences}:
  *
  * <ol>
- *   <li><b>Remote-key shortcut map</b> — {@code "kc=pkg,kc=pkg,..."}.
- *       Keys are raw Android keycodes ({@code KEYCODE_PROG_RED} = 183
- *       etc.); values are launcher-able package names. Bindings whose
- *       keycode is no longer in the curated allow-list are dropped on
- *       parse so removed slots auto-clean across versions.</li>
+ *   <li><b>Remote buttons</b> — {@code "kc=value,kc=value,..."}.
+ *       Keys are raw Android keycodes ({@code KEYCODE_PROG_RED} = 183,
+ *       TCL's 4062 and so on); values are an app's package name or a
+ *       {@link RemoteButtons} action token. Buttons that
+ *       {@link RemoteButtons#isRemappable} refuses and unknown tokens are
+ *       dropped on parse.</li>
  *   <li><b>Hidden apps</b> — {@code "pkg,pkg,..."} comma-separated set
  *       of packages the user has hidden from the home shelf.</li>
  * </ol>
@@ -93,11 +94,10 @@ final class KeymapStore {
                 try {
                     // Use String.substring + Integer.parseInt(String). The
                     // CharSequence overload Integer.parseInt(CharSequence,
-                    // int, int, int) was only added in API 33 — minSdk=30
-                    // would crash with NoSuchMethodError on Android 11/12.
-                    // The substring allocation runs at most ~6 times per
-                    // launcher cold-start (one per stored shortcut), so
-                    // the cost is negligible against the safety win.
+                    // int, int, int) was only added in API 33; minSdk is 26,
+                    // so it would crash with NoSuchMethodError before that.
+                    // One substring per saved button at load, so the cost
+                    // is negligible.
                     int kc = Integer.parseInt(raw.substring(start, eq));
                     String pkg = raw.substring(eq + 1, end);
                     if (!pkg.isEmpty()) {
