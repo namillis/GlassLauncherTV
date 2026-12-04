@@ -2280,7 +2280,36 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 && (intent.getFlags() & Intent.FLAG_ACTIVITY_BROUGHT_TO_FRONT) == 0
                 && Intent.ACTION_MAIN.equals(intent.getAction())
                 && intent.hasCategory(Intent.CATEGORY_HOME);
-        if (alreadyOnHome && homeOpensAllApps) uiHandler.post(this::openAllAppsFromHomePress);
+        if (alreadyOnHome) uiHandler.post(this::homePressedOnHome);
+    }
+
+    /** Home while Glass is already in front (audit F7). Anything open on top
+     *  of the home row closes (Hold OK menu, Control Center, All apps, a move,
+     *  idle mode) and focus goes to the home row. Only a press on the home
+     *  row itself opens All apps, and only with "Home opens all apps" on. */
+    private void homePressedOnHome() {
+        RecyclingShelfView s = shelf; AppDrawer d = drawer; FrameLayout m = menuOverlay;
+        if (destroyed || s == null) return;
+        boolean closed = false;
+        if (m != null && m.getVisibility() == View.VISIBLE) { hideContextMenu(); closed = true; }
+        SettingsSheet cc = settingsSheet;
+        if (cc != null && cc.isShowing()) { hideSettingsPanel(); closed = true; }
+        if (d != null && d.getVisibility() == View.VISIBLE) {
+            closeDrawer();   // puts focus on the home row itself
+            scheduleIdleHide();
+            return;
+        }
+        if (s.reorderMode) { s.exitReorderMode(false); closed = true; }
+        if (idleHideActive) { cancelAndRestoreIdleHide(); closed = true; }
+        scheduleIdleHide();
+        if (!closed && s.hasFocus()) {
+            if (homeOpensAllApps) openAllAppsFromHomePress();
+            return;
+        }
+        s.post(() -> {
+            if (!destroyed && s.getVisibility() == View.VISIBLE)
+                s.requestFocusOnIndex(Math.max(0, s.focusedIndex));
+        });
     }
 
     /** Open what a hold-Home panel button asked for ({@link HoldHomePanel#EXTRA_OPEN}):
@@ -3338,11 +3367,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         menuCol.addView(menuChangeIcon, itemLpChange);
         menuCol.addView(menuResetIcon, itemLpReset);
         menuCol.addView(menuRename, itemLpRename);
-        menuCol.addView(menuUninstall, itemLp);
         android.widget.LinearLayout.LayoutParams itemLp2 =
                 new android.widget.LinearLayout.LayoutParams(MP, WRAP);
         itemLp2.bottomMargin = rowGap;
+        // App info above Uninstall, so the red row is the last app action.
         menuCol.addView(menuAppInfo,   itemLp2);
+        menuCol.addView(menuUninstall, itemLp);
         menuCol.addView(menuMove,      new android.widget.LinearLayout.LayoutParams(MP, WRAP));
 
         menuOverlay.addView(menuCol, new FrameLayout.LayoutParams(WRAP, WRAP));
@@ -3421,7 +3451,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
         FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) menuOverlay.getLayoutParams();
         lp.leftMargin = menuX; lp.topMargin = menuY;
-        lp.gravity = Gravity.TOP | Gravity.START;
+        // LEFT, not START: menuX is a screen x, and in a right-to-left
+        // language START is the right edge, which ignores leftMargin (F10).
+        lp.gravity = Gravity.TOP | Gravity.LEFT;
         menuOverlay.setLayoutParams(lp);
 
         // Pivot: anchor the scale-up at the edge facing the icon so the menu
@@ -3491,7 +3523,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     private static final int[] MENU_ROWS = {
             RecyclingShelfView.MENU_HIDE, RecyclingShelfView.MENU_CHANGE_ICON,
             RecyclingShelfView.MENU_RESET_ICON, RecyclingShelfView.MENU_RENAME,
-            RecyclingShelfView.MENU_UNINSTALL, RecyclingShelfView.MENU_APP_INFO,
+            RecyclingShelfView.MENU_APP_INFO, RecyclingShelfView.MENU_UNINSTALL,
             RecyclingShelfView.MENU_MOVE };
 
     private View menuRowView(int row) {
@@ -4668,7 +4700,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
         // Values are identifiers only. ensureMenuOverlay and menuNavSel define
         // the visible order: Hide, Change icon, optional Reset icon,
-        // Uninstall, App Info, Move.
+        // Rename, App info, Uninstall, Move.
         private static final int MENU_UNINSTALL   = 0;
         private static final int MENU_APP_INFO    = 1;
         private static final int MENU_MOVE        = 2;
@@ -11608,6 +11640,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 || idleHideSec <= 0 || anyOverlayLogicallyOpen()) {
             return;
         }
+        if (idleHideHeldOff()) {
+            scheduleIdleHide();   // try again after another full timeout
+            return;
+        }
         AppDrawer d = drawer;
         if (d != null && d.getVisibility() == View.VISIBLE) {
             if (d.closing) {
@@ -11616,13 +11652,23 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             closeDrawer(() -> {
                 if (generation == idleHideGeneration && !destroyed && !uiPaused
-                        && idleHideSec > 0 && !anyOverlayLogicallyOpen()) {
+                        && idleHideSec > 0 && !anyOverlayLogicallyOpen() && !idleHideHeldOff()) {
                     applyIdleHide(true);
                 }
             });
             return;
         }
         applyIdleHide(true);
+    }
+
+    /** Audit F12: idle mode waits while a move, the Hold OK menu or the
+     *  rename dialog is open. It doesn't fade the menu, a drawer move would
+     *  be dropped by the drawer close, and keys typed in the dialog never
+     *  re-arm the timer. */
+    private boolean idleHideHeldOff() {
+        RecyclingShelfView s = shelf; AppDrawer d = drawer; FrameLayout m = menuOverlay;
+        return (s != null && s.reorderMode) || (d != null && d.reorderMode)
+                || renameDialog != null || (m != null && m.getVisibility() == View.VISIBLE);
     }
 
     /** (Re)arm the idle-hide timer. Safe to call on every key press —
