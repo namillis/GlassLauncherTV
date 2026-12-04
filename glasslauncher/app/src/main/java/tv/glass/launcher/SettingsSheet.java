@@ -471,14 +471,25 @@ final class SettingsSheet {
             }
             return true;
         }
-        if (event.getAction() == KeyEvent.ACTION_DOWN) return handleKey(keyCode);
-        return false;
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        // A held OK or Back repeats (TCL remotes about 20 a second): only the
+        // first press counts, so one press opens or closes one page and flips
+        // a setting once. The arrows keep repeating.
+        if (ignoresRepeat(keyCode) && event.getRepeatCount() > 0) return true;
+        return handleKey(keyCode);
     }
 
     private static boolean isOkKey(int keyCode) {
         return keyCode == KeyEvent.KEYCODE_DPAD_CENTER
                 || keyCode == KeyEvent.KEYCODE_ENTER
                 || keyCode == KeyEvent.KEYCODE_BUTTON_A;
+    }
+
+    /** OK and Back act once per press; their repeats are used up. */
+    static boolean ignoresRepeat(int keyCode) {
+        return isOkKey(keyCode)
+                || keyCode == KeyEvent.KEYCODE_BACK
+                || keyCode == KeyEvent.KEYCODE_ESCAPE;
     }
 
     private boolean selectedHasHoldAction() {
