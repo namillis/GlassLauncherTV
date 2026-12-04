@@ -11142,7 +11142,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 TextView cv = clockView; if (cv != null) cv.setVisibility(View.GONE);
             }
         }
-        showToast(getString(R.string.toast_restore_done));
+        int buttons = assignedRemoteButtons().size();
+        showToast(buttons > 0
+                ? getResources().getQuantityString(R.plurals.toast_restore_done_buttons, buttons, buttons)
+                : getString(R.string.toast_restore_done));
         if (applyLayout && !destroyed) recreate();
     }
 

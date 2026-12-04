@@ -398,6 +398,10 @@
     <string name="toast_backup_saved">Settings backed up</string>
     <string name="toast_backup_failed">Couldn\'t save the backup</string>
     <string name="toast_restore_done">Settings restored</string>
+    <plurals name="toast_restore_done_buttons">
+        <item quantity="one">Settings restored with %d remote button</item>
+        <item quantity="other">Settings restored with %d remote buttons</item>
+    </plurals>
     <string name="toast_restore_failed">Couldn\'t read the backup file</string>
     <string name="toast_restore_invalid">Not a valid Glass Launcher backup</string>
 
