@@ -68,7 +68,10 @@ public final class HomeButtonService extends AccessibilityService implements Hol
 
     private static final String TAG = "GlassHomeBtn";
 
-    /** Hold time at or beyond which a Home press counts as a long press. */
+    /** Hold time at or beyond which a Home press counts as a long press.
+     *  Shorter than Hold OK (600 ms, SettingsSheet.LONG_PRESS_MS) on purpose:
+     *  the Quick bar opens while Home is still down, like tvOS, and a short
+     *  Home press is never held this long. */
     private static final long LONG_PRESS_MS = 500L;
     /** How long key filtering is paused after a volume change (see class doc). */
     private static final long VOLUME_PAUSE_MS = 4_000L;

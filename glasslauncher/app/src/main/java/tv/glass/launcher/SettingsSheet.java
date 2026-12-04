@@ -446,7 +446,10 @@ final class SettingsSheet {
     }
 
     /** How long OK must be held on a row with a hold action; matches the
-     *  home tiles' long press. */
+     *  home tiles' hold OK (600 ms in LauncherActivity), so Hold OK feels the
+     *  same everywhere. Hold Home is shorter on purpose (see
+     *  HomeButtonService.LONG_PRESS_MS): it opens the Quick bar while Home is
+     *  still down, like tvOS. */
     static final long LONG_PRESS_MS = 600;
 
     /** OK went down on a row with a hold action and hasn't fired yet. */
