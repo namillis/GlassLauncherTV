@@ -59,4 +59,31 @@ final class SettingsPageColors {
         }
         return value;
     }
+
+    /** What TalkBack reads for a full-screen row: "Clock, Small, Small in
+     *  the top-right bubble…". The value loses its stepper marks and its
+     *  › chevron; empty parts are left out. */
+    static String spokenRow(CharSequence label, CharSequence value,
+                            CharSequence spoken, CharSequence description) {
+        StringBuilder sb = new StringBuilder();
+        appendPart(sb, label);
+        appendPart(sb, spokenValue(value));
+        appendPart(sb, spoken);
+        appendPart(sb, description);
+        return sb.toString();
+    }
+
+    /** "< On >" → "On", "Netflix  ›" → "Netflix", "›" → "". */
+    static String spokenValue(CharSequence value) {
+        if (value == null) return "";
+        String s = pageValue(value, false).toString().trim();
+        if (s.endsWith("›")) s = s.substring(0, s.length() - 1).trim();
+        return s;
+    }
+
+    private static void appendPart(StringBuilder sb, CharSequence part) {
+        if (part == null || part.length() == 0) return;
+        if (sb.length() > 0) sb.append(", ");
+        sb.append(part);
+    }
 }

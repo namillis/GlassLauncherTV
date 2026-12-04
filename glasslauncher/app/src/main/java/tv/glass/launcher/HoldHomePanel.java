@@ -201,9 +201,10 @@ final class HoldHomePanel {
                             | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.BOTTOM;
-            lp.setTitle("Glass hold-Home");
+            lp.setTitle(service.getString(R.string.settings_value_quick_bar));
             service.getSystemService(WindowManager.class).addView(view, lp);
             showing = true;
+            view.post(this::announceSelected);   // once the window is attached
             view.setAlpha(0f);
             view.setTranslationY(px(24));
             view.animate().alpha(1f).translationY(0f).setDuration(160)
@@ -268,6 +269,7 @@ final class HoldHomePanel {
                     selected = next;
                     PanelView v = view;
                     if (v != null) v.invalidate();
+                    announceSelected();
                 }
                 break;
             }
@@ -318,6 +320,17 @@ final class HoldHomePanel {
         } catch (RuntimeException e) {
             Log.w(TAG, "activate", e);
         }
+    }
+
+    /** The bar draws everything on one canvas, so TalkBack hears the
+     *  selected app or button's name each time the selection moves. */
+    private void announceSelected() {
+        PanelView v = view;
+        if (v == null || selected < 0 || selected >= items.size()) return;
+        HoldHomePanelModel.Item item = items.get(selected);
+        String name = item.isButton() ? buttonLabel(item.kind)
+                : item.favorite < apps.size() ? apps.get(item.favorite).label : null;
+        if (name != null && !name.isEmpty()) v.announceForAccessibility(name);
     }
 
     private String buttonLabel(HoldHomePanelModel.Kind kind) {
