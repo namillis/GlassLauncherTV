@@ -69,6 +69,10 @@ final class ClockFormatter {
     // White, as the approved H1B big clock draws its date.
     private final ForegroundColorSpan    dateColor = new ForegroundColorSpan(0xFFFFFFFF);
 
+    private Locale amPmLocale;
+    private AmPm amPm;
+    private final int[] markerRange = new int[2];
+
     private java.text.SimpleDateFormat dateFormat;
     private Locale dateLocale;
     private TimeZone dateZone;
@@ -186,6 +190,96 @@ final class ClockFormatter {
         if (tz != null) cal.setTimeZone(tz);
     }
 
+    /** Whether {@code tz} is a different zone from the one this clock uses. */
+    boolean zoneDiffers(TimeZone tz) {
+        return tz != null && !tz.getID().equals(cal.getTimeZone().getID());
+    }
+
+    /** Where a locale puts AM/PM in 12-hour time and what it calls them.
+     *  {@code null} from {@link #amPmFor} means English, which keeps the
+     *  fixed "h:mm AM" fast path. */
+    static final class AmPm {
+        final String am, pm;
+        /** Marker before the time ("午後3:05") instead of after it. */
+        final boolean leads;
+        /** Text between the marker and the time, often a space or nothing. */
+        final String gap;
+        /** Hour 0-11 ("K" in the pattern, as Japanese uses) instead of 1-12. */
+        final boolean zeroBased;
+
+        AmPm(String am, String pm, boolean leads, String gap, boolean zeroBased) {
+            this.am = am; this.pm = pm; this.leads = leads; this.gap = gap;
+            this.zeroBased = zeroBased;
+        }
+    }
+
+    /**
+     * The AM/PM layout for {@code locale}, read from its best 12-hour
+     * {@code hmPattern} (from {@code DateFormat.getBestDateTimePattern(locale,
+     * "hm")}) and its {@link java.text.DateFormatSymbols}. Returns
+     * {@code null} for English, and for a pattern with no marker, so those
+     * keep the English layout.
+     */
+    static AmPm amPmFor(Locale locale, String hmPattern) {
+        if (locale == null || "en".equals(locale.getLanguage()) || hmPattern == null) return null;
+        // Find the marker and the hour field, skipping quoted literals.
+        int a = -1, hourStart = -1, hourEnd = -1, minEnd = -1;
+        boolean quoted = false, zeroBased = false;
+        for (int i = 0; i < hmPattern.length(); i++) {
+            char c = hmPattern.charAt(i);
+            if (c == '\'') { quoted = !quoted; continue; }
+            if (quoted) continue;
+            if (c == 'a' && a < 0) a = i;
+            else if (c == 'h' || c == 'K' || c == 'H' || c == 'k') {
+                if (hourStart < 0) hourStart = i;
+                hourEnd = i + 1;
+                if (c == 'K') zeroBased = true;
+            } else if (c == 'm') minEnd = i + 1;
+        }
+        if (a < 0 || hourStart < 0 || minEnd < 0) return null;
+        boolean leads = a < hourStart;
+        String between = leads ? hmPattern.substring(a + 1, hourStart) : hmPattern.substring(minEnd, a);
+        StringBuilder gap = new StringBuilder();
+        for (int i = 0; i < between.length(); i++) {
+            char c = between.charAt(i);
+            if (Character.isWhitespace(c) || Character.isSpaceChar(c)) gap.append(c);
+        }
+        String[] s = java.text.DateFormatSymbols.getInstance(locale).getAmPmStrings();
+        if (s == null || s.length < 2) return null;
+        return new AmPm(s[0], s[1], leads, gap.toString(), zeroBased);
+    }
+
+    /**
+     * The 12-hour time text, "3:05 PM" in English, with the marker placed
+     * and named as {@code amPm} says ({@code null} for English). Writes the
+     * marker's start and end into {@code markerRange} (both 0 when no
+     * marker is shown). Pure, so it is unit-tested.
+     */
+    static String time12(int hourOfDay, int minute, boolean showAmPm, AmPm amPm, int[] markerRange) {
+        boolean pm = hourOfDay >= 12;
+        int hour = hourOfDay % 12;
+        if (hour == 0 && (amPm == null || !amPm.zeroBased)) hour = 12;
+        StringBuilder sb = new StringBuilder(16);
+        String marker = !showAmPm ? null
+                : amPm == null ? (pm ? "PM" : "AM") : (pm ? amPm.pm : amPm.am);
+        markerRange[0] = markerRange[1] = 0;
+        if (marker != null && amPm != null && amPm.leads) {
+            sb.append(marker);
+            markerRange[1] = sb.length();
+            sb.append(amPm.gap);
+        }
+        sb.append(hour).append(':');
+        if (minute < 10) sb.append('0');
+        sb.append(minute);
+        if (marker != null && (amPm == null || !amPm.leads)) {
+            sb.append(amPm == null ? " " : amPm.gap);
+            markerRange[0] = sb.length();
+            sb.append(marker);
+            markerRange[1] = sb.length();
+        }
+        return sb.toString();
+    }
+
     /**
      * Build the visible clock {@link CharSequence} for the given absolute
      * time, optionally prefixed with the locale-aware short day-of-week.
@@ -226,6 +320,11 @@ final class ClockFormatter {
             chars[pos++] = ':';
             chars[pos++] = (char)('0' + min / 10);
             chars[pos++] = (char)('0' + min % 10);
+        } else if (amPm() != null) {
+            // Not English (audit F11): the locale's AM/PM words and position.
+            String text = time12(cal.get(Calendar.HOUR_OF_DAY), cal.get(Calendar.MINUTE),
+                    showAmPm, amPm, markerRange);
+            return finish(text, markerRange[0], markerRange[1], use24h, showDate);
         } else {
             // 12-hour: leading zero suppressed (1:00 – 12:59), AM/PM suffix.
             int hour = cal.get(Calendar.HOUR);
@@ -245,6 +344,23 @@ final class ClockFormatter {
             }
         }
 
+        return finish(String.valueOf(chars, 0, pos), amStart, pos, use24h, showDate);
+    }
+
+    /** The AM/PM layout for the current locale, cached until it changes. */
+    private AmPm amPm() {
+        Locale locale = Locale.getDefault();
+        if (!locale.equals(amPmLocale)) {
+            amPmLocale = locale;
+            amPm = "en".equals(locale.getLanguage()) ? null
+                    : amPmFor(locale, android.text.format.DateFormat.getBestDateTimePattern(locale, "hm"));
+        }
+        return amPm;
+    }
+
+    /** Fill the pooled builder with the time line, its AM/PM spans over
+     *  {@code [amStart, amEnd)}, and the optional date line. */
+    private CharSequence finish(String time, int amStart, int amEnd, boolean use24h, boolean showDate) {
         ssb.clear();
         ssb.clearSpans();
         if (amPmFace == null) {
@@ -254,12 +370,12 @@ final class ClockFormatter {
 
         // Big time line first.
         int timeStart = ssb.length();
-        ssb.append(String.valueOf(chars, 0, pos));
+        ssb.append(time);
 
         // Apply AM/PM spans only in 12-hour mode.
-        if (!use24h && showAmPm) {
-            ssb.setSpan(amPmSize,  timeStart + amStart, timeStart + pos, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-            ssb.setSpan(amPmFace,  timeStart + amStart, timeStart + pos, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if (!use24h && showAmPm && amEnd > amStart) {
+            ssb.setSpan(amPmSize,  timeStart + amStart, timeStart + amEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            ssb.setSpan(amPmFace,  timeStart + amStart, timeStart + amEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
 
         // Optional second line: the long weekday, month and day in the

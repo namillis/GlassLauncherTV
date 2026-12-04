@@ -2,6 +2,12 @@ package tv.glass.launcher;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertArrayEquals;
+
+import java.text.DateFormatSymbols;
+import java.util.Locale;
 
 import org.junit.Test;
 
@@ -92,5 +98,48 @@ public class ClockFormatterTest {
         long arriveAt = now + delay;
         // arriveAt must be in the NEXT minute (>= MIN), not the current.
         assertTrue("arrival " + arriveAt + " must be >= " + MIN, arriveAt >= MIN);
+    }
+    // ─── 12-hour AM/PM layout per locale (audit F11) ─────────────────────
+
+    @Test public void amPm_englishKeepsFastPath() {
+        assertNull(ClockFormatter.amPmFor(Locale.US, "h:mm a"));
+        int[] r = new int[2];
+        assertEquals("3:05 PM", ClockFormatter.time12(15, 5, true, null, r));
+        assertArrayEquals(new int[]{5, 7}, r);
+        assertEquals("12:00 AM", ClockFormatter.time12(0, 0, true, null, r));
+        assertEquals("12:30", ClockFormatter.time12(12, 30, false, null, r));
+        assertArrayEquals(new int[]{0, 0}, r);
+    }
+
+    @Test public void amPm_japaneseLeadsWithNoGapAndZeroHour() {
+        ClockFormatter.AmPm ja = ClockFormatter.amPmFor(Locale.JAPANESE, "aK:mm");
+        String[] s = DateFormatSymbols.getInstance(Locale.JAPANESE).getAmPmStrings();
+        assertTrue(ja.leads);
+        assertEquals("", ja.gap);
+        int[] r = new int[2];
+        assertEquals(s[1] + "3:05", ClockFormatter.time12(15, 5, true, ja, r));
+        assertArrayEquals(new int[]{0, s[1].length()}, r);
+        assertEquals(s[0] + "0:10", ClockFormatter.time12(0, 10, true, ja, r));
+    }
+
+    @Test public void amPm_spanishTrailsAfterASpace() {
+        Locale es = new Locale("es");
+        ClockFormatter.AmPm l = ClockFormatter.amPmFor(es, "h:mm a");
+        String[] s = DateFormatSymbols.getInstance(es).getAmPmStrings();
+        assertFalse(l.leads);
+        assertEquals(" ", l.gap);
+        int[] r = new int[2];
+        String t = ClockFormatter.time12(21, 45, true, l, r);
+        assertEquals("9:45 " + s[1], t);
+        assertEquals(s[1], t.substring(r[0], r[1]));
+        assertEquals("12:00 " + s[0], ClockFormatter.time12(0, 0, true, l, r));
+    }
+
+    @Test public void amPm_quotedLiteralsAndMissingMarker() {
+        // Quoted text is skipped; a pattern without a marker falls back to English.
+        ClockFormatter.AmPm l = ClockFormatter.amPmFor(Locale.KOREAN, "'at' a h:mm");
+        assertTrue(l.leads);
+        assertEquals(" ", l.gap);
+        assertNull(ClockFormatter.amPmFor(Locale.GERMAN, "HH:mm"));
     }
 }

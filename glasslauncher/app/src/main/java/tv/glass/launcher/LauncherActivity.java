@@ -10560,6 +10560,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             is24Hour = detected;
             clockFmt.reset(); // force repaint with new hour format
         }
+        // Audit F4: a zone change is made in TV settings, which pauses Glass,
+        // so timeReceiver (off while paused) misses it. Pick it up here.
+        java.util.TimeZone zone = java.util.TimeZone.getDefault();
+        if (clockFmt.zoneDiffers(zone)) {
+            clockFmt.setTimeZone(zone);
+            clockFmt.reset();
+        }
         if (!showClock) {
             // Toggle is off: ensure the pill is hidden and no tick is
             // scheduled. tickClock would short-circuit anyway, but dropping
