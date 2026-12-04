@@ -98,6 +98,9 @@ final class HoldHomePanel {
         /** Bring Glass forward; {@code request} is one of the OPEN_ values or null. */
         void openGlass(String request);
         void sleep();
+        /** The bar closed by itself after {@link HoldHomePanelModel#AUTO_HIDE_MS}
+         *  with no key, so the service can turn key filtering back off. */
+        void panelAutoHidden();
     }
 
     /** The running launcher, when there is one. */
@@ -142,7 +145,7 @@ final class HoldHomePanel {
     private final Actions actions;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float density;
-    private final Runnable autoHide = this::hide;
+    private final Runnable autoHide = this::autoHideNow;
 
     private PanelView view;
     private boolean showing;
@@ -243,6 +246,13 @@ final class HoldHomePanel {
         } catch (RuntimeException e) {
             Log.w(TAG, "removeView", e);
         }
+    }
+
+    /** No key for {@link HoldHomePanelModel#AUTO_HIDE_MS}: close, and tell
+     *  the service, which only re-checks key filtering after its own keys. */
+    private void autoHideNow() {
+        hide();
+        actions.panelAutoHidden();
     }
 
     private void resetAutoHide() {

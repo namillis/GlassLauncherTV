@@ -408,6 +408,12 @@ public final class HomeButtonService extends AccessibilityService implements Hol
         updateKeyFiltering();
     }
 
+    @Override
+    public void panelAutoHidden() {
+        // The bar no longer needs the keys; filtering may be unneeded now.
+        updateKeyFiltering();
+    }
+
     /** Bring Glass to the front with a real MAIN+HOME intent so the activity's
      *  own onNewIntent handling — including the "Home opens all apps" option —
      *  behaves exactly as it does when Glass is the default Home. A panel
