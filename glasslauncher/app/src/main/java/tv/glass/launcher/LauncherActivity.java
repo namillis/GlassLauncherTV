@@ -11865,6 +11865,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherApps launcherApps = getSystemService(LauncherApps.class);
             if (launcherApps != null) launcherApps.registerCallback(shortcutCallback, uiHandler);
         } catch (RuntimeException ignored) { /* shortcuts then refresh on the next resume */ }
+        // HDMI and other inputs that appear, go away or are renamed (audit F15).
+        if (tvInputCallback == null)
+            tvInputCallback = TvInputs.watch(this, this::scheduleAppReload, uiHandler);
     }
 
     private void unregisterPkgReceiver() {
@@ -11878,7 +11881,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             LauncherApps launcherApps = getSystemService(LauncherApps.class);
             if (launcherApps != null) launcherApps.unregisterCallback(shortcutCallback);
         } catch (RuntimeException ignored) { }
+        TvInputs.unwatch(this, tvInputCallback);
+        tvInputCallback = null;
     }
+
+    /** Registered by {@link #registerPkgReceiver}; null when none. */
+    private android.media.tv.TvInputManager.TvInputCallback tvInputCallback;
 
     /** Register {@link #timeReceiver} for the system's clock-change
      *  broadcasts. Idempotent — the registered flag prevents double
