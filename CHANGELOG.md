@@ -5,7 +5,7 @@ All notable changes to Glass Launcher land here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] — 2026-12-04
 
 A tvOS-style redesign, a Control Center, and a Home button that works on
 Google TV without ADB.
@@ -65,6 +65,9 @@ Google TV without ADB.
 - **Layout changes apply when you close settings.**
 - **Hidden apps.** OK opens a hidden app and leaves it hidden; hold OK to
   unhide it.
+- **Smaller and lighter.** The download is about 400 KB smaller. Glass
+  starts faster with your own wallpaper, because the glass is saved with
+  it, and uses less memory while other apps play.
 
 ### Upgrade notes
 
@@ -76,7 +79,25 @@ Google TV without ADB.
 
 ### Fixed
 
-<!-- Only fixes to behavior that shipped in 1.0.9. -->
+- **Hidden apps and button shortcuts survive a bad app scan.** A rare scan
+  that found no apps could erase your hidden apps, button shortcuts and
+  favorites count. Glass now ignores it and tries again.
+- **Renamed and moved apps.** An app that changed its name in an update
+  kept the old name, and one that moved its start screen could fail to
+  open. Glass now notices both.
+- **App loading no longer stalls** until Glass restarts.
+- **Button shortcuts aren't lost** when pressed before the app list has
+  loaded.
+- **The clock follows a time zone change** made while another app was open.
+- **Slideshow.** Portrait photos show upright, large photos use less memory,
+  HEIC photos are skipped on Android 8, which can't open them, and an empty
+  folder says so.
+- **Hide apps when idle** waits while the Hold OK menu or the rename box is
+  open, and no longer ends a move.
+- **The Hold OK menu opens next to the app** in right-to-left languages.
+- **Long names in All apps** no longer run past the card for apps that are
+  also favorites.
+- **TV input changes** show up right away.
 
 ## [1.0.9] — 2026-11-20
 

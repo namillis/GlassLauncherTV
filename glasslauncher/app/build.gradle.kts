@@ -499,8 +499,10 @@ android {
         // Bumped 51 → 52: 2.6.1 reorganizes settings into a compact category
         // hub, removes the About/QR surface, and refines the Orange focus color.
         // SemVer PATCH — settings navigation and visual clarity refinement.
-        versionCode   = 10
-        versionName   = "1.0.9"
+        // 2.0.0 (versionCode 11): the redesign, Control Center, Home button,
+        // Quick bar and remote buttons. SemVer MAJOR.
+        versionCode   = 11
+        versionName   = "2.0.0"
         resourceConfigurations += listOf("en")
 
         // Instrumentation test runner. Required so :app:connectedDebugAndroidTest
