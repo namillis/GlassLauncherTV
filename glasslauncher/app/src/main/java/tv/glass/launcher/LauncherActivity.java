@@ -273,6 +273,22 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     // hot-path consumers (CellView icon delivery, package broadcast
     // refresh) live here.
     private final AtomicBoolean appsLoading     = new AtomicBoolean(false);
+    /** Set when {@link #loadApps} was asked to run while a scan was already
+     *  in flight. That scan may have queried PackageManager before the change
+     *  that asked for it (an install right after boot), so one more scan runs
+     *  when it finishes. */
+    private final AtomicBoolean rescanAfterScan = new AtomicBoolean(false);
+    /** Retries left after a scan that found no installed app; see
+     *  {@link AppInfo#isFailedScan}. Reset by every good scan. UI thread. */
+    private int failedScanRetries = FAILED_SCAN_MAX_RETRIES;
+    private static final int  FAILED_SCAN_MAX_RETRIES = 3;
+    private static final long FAILED_SCAN_RETRY_MS    = 3000L;
+    /** {@link SystemClock#elapsedRealtime} of the last good scan, 0 before
+     *  the first. {@link #rescanIfStale} re-runs the scan on resume when it is
+     *  older than {@link #SCAN_STALE_MS}, which also catches a missed
+     *  broadcast. UI thread. */
+    private long lastGoodScanAt = 0L;
+    private static final long SCAN_STALE_MS = 4L * 60 * 60 * 1000;
 
     private PackageManager      pm;
     /** Single shared {@link android.content.SharedPreferences} handle.
@@ -1280,13 +1296,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // would render in the OLD cached order for ~200 ms before the
         // PM-scan reconcile detects the order change and re-renders —
         // visible as a transient flicker after every reorder + reboot.
-        // Best-effort write on a background thread: appExecutor uses a
-        // DiscardPolicy, so a saturated (or shut-down) executor silently
-        // drops the task rather than throwing — the cache then converges
-        // on the next loadApps reconcile that detects the new order.
+        // Best-effort write on a background thread. A shut-down executor
+        // refuses it; the cache then converges on the next reconcile.
         final ArrayList<AppInfo> snapshot = new ArrayList<>(appList);
         final Context appCtx = getApplicationContext();
-        appExecutor.execute(() -> AppListCache.writeFileFromAppInfo(appCtx, snapshot));
+        try {
+            appExecutor.execute(() -> AppListCache.writeFileFromAppInfo(appCtx, snapshot));
+        } catch (java.util.concurrent.RejectedExecutionException ignored) { /* shut down */ }
     }
 
     /** Persist the home/drawer boundary. Cheap and synchronous — written only
@@ -2146,6 +2162,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // shortcut-changed callback never arrived.
         if (PinnedShortcuts.pendingHomeIdentity != null) pkgChangedWhilePaused = true;
         if (pkgChangedWhilePaused) { pkgChangedWhilePaused = false; loadApps(); }
+        rescanIfStale();
         // v1.5.x: finish the drawer teardown deferred from onPause (see
         // drawerWasOpenAtPause). Done here, not in onPause, so the app-launch
         // transition animates from the drawer instead of a flashed home
@@ -7375,8 +7392,24 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         }
     }
 
+    /** Re-run the app scan on resume when the last good one is hours old. */
+    private void rescanIfStale() {
+        if (lastGoodScanAt != 0L && !appsLoading.get()
+                && SystemClock.elapsedRealtime() - lastGoodScanAt > SCAN_STALE_MS) loadApps();
+    }
+
+    /** Clear {@link #appsLoading} and run the scan a refused
+     *  {@link #loadApps} call asked for, if any. Any thread. */
+    private void finishAppScan() {
+        appsLoading.set(false);
+        if (rescanAfterScan.getAndSet(false) && !destroyed) uiHandler.post(this::scheduleAppReload);
+    }
+
     private void loadApps() {
-        if (!appsLoading.compareAndSet(false, true)) return;
+        if (!appsLoading.compareAndSet(false, true)) {
+            rescanAfterScan.set(true);
+            return;
+        }
         // A5 fix: bail before any work if the activity was already torn
         // down. A package broadcast can post pkgReloadRunnable to the
         // shelf's looper just before {@link #onDestroy} nulls the shelf,
@@ -7440,7 +7473,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                     // no-op for the lifetime of the activity. Reset the
                     // flag and bail; logcat surfaces the trace via the
                     // CrashLogger sink installed in onCreate.
-                    appsLoading.set(false);
+                    finishAppScan();
                     return;
                 }
                 if (destroyed) { appsLoading.set(false); return; }
@@ -7462,6 +7495,20 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         // before publishing fresh AppInfo objects so that scan
                         // can never revert the just-saved label.
                         applyCustomNames(freshFinal);
+                        // Audit F3: a scan with no installed app while we
+                        // have some is a failed query. Keep the list, the
+                        // hidden apps, the button bindings, the home-row
+                        // size and the cache, and try again shortly.
+                        if (AppInfo.isFailedScan(appList, freshFinal)) {
+                            if (failedScanRetries > 0) {
+                                failedScanRetries--;
+                                uiHandler.removeCallbacks(pkgReloadRunnable);
+                                uiHandler.postDelayed(pkgReloadRunnable, FAILED_SCAN_RETRY_MS);
+                            }
+                            return;
+                        }
+                        failedScanRetries = FAILED_SCAN_MAX_RETRIES;
+                        lastGoodScanAt = SystemClock.elapsedRealtime();
                         // Build the "fresh package set" exactly ONCE per
                         // reconcile and share it across the icon-cache
                         // invalidation, pruneHiddenApps, and pruneKeyMap
@@ -7497,14 +7544,10 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                         // reconcile hasn't run yet by the time the user
                         // presses the dead-binding key.
                         pruneKeyMap(freshPkgs);
-                        boolean changed = freshFinal.size() != appList.size();
-                        if (!changed) {
-                            for (int i = 0; i < freshFinal.size(); i++) {
-                                if (!freshFinal.get(i).packageName.equals(appList.get(i).packageName)) {
-                                    changed = true; break;
-                                }
-                            }
-                        }
+                        // Audit F1/F2: a renamed app or a moved launch
+                        // activity also counts, so the cached name and
+                        // activity are replaced.
+                        boolean changed = !AppInfo.sameEntries(freshFinal, appList);
                         String justPinned = PinnedShortcuts.pendingHomeIdentity;
                         if (!changed && justPinned != null && freshPkgs.contains(justPinned)) {
                             PinnedShortcuts.pendingHomeIdentity = null;   // was already pinned
@@ -7607,10 +7650,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                                 appExecutor.execute(() ->
                                         AppListCache.writeFileFromAppInfo(appCtx, snapshot));
                             } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                                // Executor saturated by a rapid burst of
-                                // package broadcasts. The cache stays at
-                                // its previous-known-good content; the
-                                // next loadApps reconcile will retry.
+                                // Executor shut down. The cache keeps its
+                                // last good content.
                             }
                         } else {
                             // A8 fix: appList content matches but the
@@ -7698,23 +7739,15 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                             }
                         }
                     } finally {
-                        appsLoading.set(false);
+                        finishAppScan();
                     }
                 });
             });
         } catch (java.util.concurrent.RejectedExecutionException e) {
-            // A4 fix: the executor refused this task — most likely because
-            // a package broadcast already had one queued in the bounded
-            // ArrayBlockingQueue(1) when {@link #onCreate}'s synchronous
-            // call landed. Pre-1.4.x just dropped the request and never
-            // reconciled, leaving the cache pre-paint's null-{@code ri}
-            // AppInfos in place for the rest of the session — every icon
-            // load took the slower PM-binder fallback. Schedule a retry
-            // 400 ms out (matches the package-broadcast debounce) so the
-            // executor has time to drain its existing task before we
-            // re-submit. Bounded by the {@code appsLoading} compareAndSet
-            // gate at the top of {@link #loadApps} so retries can't
-            // pile up.
+            // The executor's queue is unbounded, so it refuses a task only
+            // after shutdown. Kept as a guard: clear the flag and retry
+            // 400 ms out (the package-broadcast debounce); loadApps returns
+            // at its destroyed check if the activity is gone.
             appsLoading.set(false);
             // Reuse the cached {@link #pkgReloadRunnable}. Same effect
             // as a fresh {@code this::loadApps} method-reference, plus
@@ -12022,8 +12055,12 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // meant the thread, once spawned, lived forever even though
         // it's idle for 99.99 % of the session. 30 s + core-thread-
         // timeout matches the icon executor's discipline.
+        // Unbounded queue (audit F6): the tasks are one scan and a few small
+        // cache writes, and a dropped scan would leave appsLoading set for
+        // the rest of the session. Every execute() still catches
+        // RejectedExecutionException for the post-shutdown case.
         ThreadPoolExecutor app = new ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(1), new ThreadPoolExecutor.DiscardPolicy());
+                new java.util.concurrent.LinkedBlockingQueue<>());
         app.allowCoreThreadTimeOut(true);
         appExecutor = app;
 

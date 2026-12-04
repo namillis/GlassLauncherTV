@@ -138,6 +138,38 @@ final class AppInfo {
         return tvInputId != null || shortcutId != null;
     }
 
+    /** Whether two scans list the same entries in the same order with the
+     *  same source label and launch activity. A label or activity that an
+     *  update changed counts as a difference, so the reconcile replaces the
+     *  cached entry instead of keeping the old name or a dead activity. */
+    static boolean sameEntries(java.util.List<AppInfo> a, java.util.List<AppInfo> b) {
+        if (a.size() != b.size()) return false;
+        for (int i = 0, n = a.size(); i < n; i++) {
+            AppInfo x = a.get(i), y = b.get(i);
+            if (!x.packageName.equals(y.packageName)
+                    || !java.util.Objects.equals(x.sourceLabel, y.sourceLabel)
+                    || !java.util.Objects.equals(x.component, y.component)) return false;
+        }
+        return true;
+    }
+
+    /** Whether the list holds at least one installed app (not just TV
+     *  inputs or pinned shortcuts). */
+    static boolean hasInstalledApp(java.util.List<AppInfo> list) {
+        for (int i = 0, n = list.size(); i < n; i++) {
+            if (!list.get(i).isSynthetic()) return true;
+        }
+        return false;
+    }
+
+    /** A scan that found no installed app while the current list has some
+     *  is a failed PackageManager query (seen after a system restart), not
+     *  the user uninstalling everything. It must not prune hidden apps or
+     *  button bindings, or replace the list and its cache. */
+    static boolean isFailedScan(java.util.List<AppInfo> current, java.util.List<AppInfo> fresh) {
+        return !hasInstalledApp(fresh) && hasInstalledApp(current);
+    }
+
     /** Apply a sanitized local name, or restore the source label when null. */
     void setCustomLabel(String customLabel) {
         label = customLabel != null ? customLabel : sourceLabel;
