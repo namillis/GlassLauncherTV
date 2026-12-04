@@ -10,7 +10,9 @@ import android.text.style.MetricAffectingSpan;
 /**
  * The launcher's typeface, Inter 4.1 (SIL Open Font License 1.1, see
  * Inter-LICENSE.txt and NOTICE.md), in the four weights the tvOS design
- * uses: Light, Regular, Medium and SemiBold (for every bold use).
+ * uses: Light, Regular, Medium and SemiBold (for every bold use). The files
+ * are subset to Latin, Greek and Cyrillic (scripts/subset_fonts.sh); other
+ * characters fall back to the system font.
  *
  * <p>Loaded once from res/font by {@link #init} (the activity's onCreate);
  * until then, or if a font fails to load, each getter returns the matching
