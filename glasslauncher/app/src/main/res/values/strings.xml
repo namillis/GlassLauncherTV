@@ -38,7 +38,7 @@
     <string name="rename_save">Save</string>
     <string name="rename_reset">Reset name</string>
 
-    <!-- Remote buttons (Apps & shortcuts > Remote buttons): any remote
+    <!-- Remote buttons (Glass settings > Remote): any remote
          button can open an app or a Glass or TV screen. -->
     <string name="remote_button_add">Add a button</string>
     <string name="remote_button_add_desc">Press any button, then choose what it does</string>

@@ -8405,12 +8405,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     // ── Settings sheet ───────────────────────────────────────────────────
     //
-    // Full-height sheet on the right edge (see SettingsSheet), opened from
-    // the gear pill. Every page is built from current state by one of the
-    // settings*Page() methods below, so a page always shows live values.
-    // Hidden apps, button shortcuts and the slideshow folder list are pages
-    // of the same sheet. Pickers that leave the launcher (wallpaper image,
-    // backup file, Android settings) close the sheet first.
+    // Control Center and the full-screen Glass settings pages (see
+    // SettingsSheet), opened from the gear pill. Every page is built from
+    // current state by one of the settings*Page() methods below, so a page
+    // always shows live values. Hidden apps, the Remote page with its
+    // buttons, and the slideshow folder list are pages of the same sheet.
+    // Pickers that leave the launcher (wallpaper image, backup file, TV
+    // settings) close the sheet first.
 
     /** Show the shared dim backdrop if it isn't already visible. Idempotent,
      *  so moving between overlays keeps the dim level constant. */
