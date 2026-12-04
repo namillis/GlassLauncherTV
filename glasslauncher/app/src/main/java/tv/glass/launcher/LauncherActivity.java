@@ -8584,7 +8584,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  page. */
     private SettingsSheet.Page settingsHomePage() {
         SettingsSheet.Page page = new SettingsSheet.Page("home",
-                getString(R.string.settings_title_cc), getString(R.string.settings_hint_grid), () -> {
+                getString(R.string.settings_title_cc), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>(controlCenterTiles());
             // The Glass icon as a white glyph like the panel's others, next
             // to Android's gear, so the two settings rows can't be mistaken
@@ -8803,8 +8803,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  and goes back to the Control Center, where the tile shows the time
      *  left. */
     private SettingsSheet.Page settingsSleepTimerPage() {
-        SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer),
-                getString(R.string.settings_hint_choose), () -> {
+        SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int chosen = HomeButtonService.sleepTimerMinutes();
             long due = HomeButtonService.sleepTimerDueAt();
@@ -8860,7 +8859,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  names the pages use. TV settings and the version end the list. */
     private SettingsSheet.Page settingsRootPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("root",
-                getString(R.string.settings_title_main), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_main), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int hidden = hiddenAppsSorted().size();
             int buttons = assignedRemoteButtons().size();
@@ -8950,8 +8949,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     private SettingsSheet.Page settingsInputsPage() {
-        return new SettingsSheet.Page("inputs", getString(R.string.cc_inputs),
-                getString(R.string.settings_hint_choose), () -> {
+        return new SettingsSheet.Page("inputs", getString(R.string.cc_inputs), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (AppInfo app : tvInputApps()) {
                 rows.add(new SettingsSheet.Row("input:" + app.packageName, app.label)
@@ -8994,7 +8992,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  setting: Off, then each color. */
     private SettingsSheet.Page settingsHomeScreenPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("home_screen",
-                getString(R.string.settings_title_home_screen), getString(R.string.settings_hint_adjust), () -> {
+                getString(R.string.settings_title_home_screen), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             // tvOS: the first group has no heading, so "Layout" isn't said twice.
             rows.add(new SettingsSheet.Row("home_layout", getString(R.string.settings_row_home_layout))
@@ -9046,7 +9044,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsWallpaperPage() {
         return new SettingsSheet.Page("wallpaper",
-                getString(R.string.settings_title_wallpaper), getString(R.string.settings_hint_adjust), () -> {
+                getString(R.string.settings_title_wallpaper), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int source = wallpaperSource();
             rows.add(new SettingsSheet.Row("source", getString(R.string.settings_row_wallpaper_source))
@@ -9096,7 +9094,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsFoldersPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("folders",
-                getString(R.string.settings_title_folders), getString(R.string.settings_hint_choose), () -> {
+                getString(R.string.settings_title_folders), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (int i = 0; i < folderPickerData.size(); i++) {
                 final int index = i;
@@ -9119,7 +9117,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  "Home opens all apps" moved to Remote. */
     private SettingsSheet.Page settingsAppsPage() {
         return new SettingsSheet.Page("apps",
-                getString(R.string.settings_title_apps), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_apps), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             int hidden = hiddenAppsSorted().size();
             rows.add(pageRow("hidden", R.string.settings_row_manage_hidden,
@@ -9133,7 +9131,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
 
     private SettingsSheet.Page settingsHiddenAppsPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("hidden",
-                getString(R.string.settings_title_hidden), getString(R.string.settings_hint_unhide), () -> {
+                getString(R.string.settings_title_hidden), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             for (AppInfo app : hiddenAppsSorted()) {
                 rows.add(new SettingsSheet.Row("app:" + app.packageName, app.label)
@@ -9156,7 +9154,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  app), then the buttons that keep their jobs. */
     private SettingsSheet.Page settingsRemotePage() {
         return new SettingsSheet.Page("remote",
-                getString(R.string.settings_title_remote), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_remote), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             rows.add(SettingsSheet.Row.section("home_button",
                     getString(R.string.settings_section_home_button)));
@@ -9283,8 +9281,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  the TV's, or an app. OK picks one and goes back to Remote buttons. */
     private SettingsSheet.Page settingsRemoteActionPage(int keyCode) {
         final String button = remoteButtonLabel(keyCode);
-        SettingsSheet.Page page = new SettingsSheet.Page("remote_action", button,
-                getString(R.string.settings_hint_choose), () -> {
+        SettingsSheet.Page page = new SettingsSheet.Page("remote_action", button, () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             String bound = keyMap.get(keyCode);
             rows.add(remoteActionRow(keyCode, null, R.string.remote_action_not_changed,
@@ -9445,7 +9442,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  Google TV Home. Was Default home & backup plus its Default home page. */
     private SettingsSheet.Page settingsDefaultHomePage() {
         return new SettingsSheet.Page("default_home",
-                getString(R.string.settings_title_default_home), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_default_home), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean active = !googleTvSetupRunning.get() && googleTvSetupStatus != null
                     && googleTvSetupStatus.state == GoogleTvSetup.State.ACTIVE;
@@ -9479,7 +9476,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     /** Backup & restore: split from Default home & backup. */
     private SettingsSheet.Page settingsBackupPage() {
         return new SettingsSheet.Page("backup",
-                getString(R.string.settings_title_backup), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_backup), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             rows.add(new SettingsSheet.Row("backup", getString(R.string.settings_row_backup))
                     .description(getString(R.string.settings_desc_backup))
@@ -9502,7 +9499,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
      *  behind a consent dialog on turn-on (Play requirement). */
     private SettingsSheet.Page settingsHomeButtonPage() {
         return new SettingsSheet.Page("home_button",
-                getString(R.string.settings_title_home_button), getString(R.string.settings_hint_open), () -> {
+                getString(R.string.settings_title_home_button), () -> {
             List<SettingsSheet.Row> rows = new ArrayList<>();
             boolean glassIsHome = glassIsDefaultHome();
             boolean enabled = isHomeButtonServiceEnabled();

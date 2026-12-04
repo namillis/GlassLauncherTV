@@ -184,8 +184,7 @@ public class LauncherCustomizationTest {
                 invoke(activity, "showSettingsPanel");
                 SettingsSheet sheet = sheet(activity);
                 assertControlCenter(activity);
-                // S1B: no key hints and no version line on the Control Center.
-                assertNull(sheet.hintText());
+                // S1B: no version line on the Control Center.
                 assertTrue(sheet.titleText().toString().contains("Control Center"));
                 assertNull(sheet.footerText());
 
@@ -912,8 +911,6 @@ public class LauncherCustomizationTest {
                         sheetValue(activity, "hidden"));
                 assertTrue(sheet.activateKey("hidden"));
                 assertEquals("hidden", sheet.pageId());
-                // S1B: pages show no key hints.
-                assertNull(sheet.hintText());
                 assertEquals("app:" + app.packageName, sheet.selectedKey());
                 // Hold OK: the first DOWN only arms, the repeat past the hold
                 // time unhides, and the UP that follows does nothing more.

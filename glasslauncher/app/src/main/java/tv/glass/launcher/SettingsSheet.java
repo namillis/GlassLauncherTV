@@ -238,8 +238,6 @@ final class SettingsSheet {
     static final class Page {
         final String id;
         final CharSequence title;
-        /** Unused: settings screens have no key hints (S1B, S2B). */
-        final CharSequence hint;
         final Supplier<List<Row>> rows;
         Supplier<CharSequence> footer;
         String initialKey;
@@ -255,10 +253,9 @@ final class SettingsSheet {
          *  {@link #iconRes} (Glass settings, option B). */
         boolean glyphFollowsFocus;
 
-        Page(String id, CharSequence title, CharSequence hint, Supplier<List<Row>> rows) {
+        Page(String id, CharSequence title, Supplier<List<Row>> rows) {
             this.id = id;
             this.title = title;
-            this.hint = hint;
             this.rows = rows;
         }
 
@@ -569,9 +566,6 @@ final class SettingsSheet {
         Entry top = top();
         return top != null ? top.page.title : null;
     }
-
-    /** Always null: settings screens show no key hints. */
-    CharSequence hintText() { return null; }
 
     CharSequence footerText() {
         return footer != null && footer.getVisibility() == View.VISIBLE ? footer.getText() : null;
