@@ -148,6 +148,9 @@ final class HoldHomePanel {
     private final Runnable autoHide = this::autoHideNow;
 
     private PanelView view;
+    /** {@link #view} is added to the window manager. Not isAttachedToWindow(),
+     *  which stays false until the first frame after addView. */
+    private boolean added;
     private boolean showing;
     private List<AppInfo> apps = Collections.emptyList();
     private List<HoldHomePanelModel.Item> items = Collections.emptyList();
@@ -174,6 +177,9 @@ final class HoldHomePanel {
 
     void show() {
         if (showing) return;
+        // A bar still fading out goes now; cancelling its fade also drops
+        // the end action that would otherwise remove the new bar.
+        removeView();
         try {
             InterFonts.init(service);
             Source src = current();
@@ -206,6 +212,7 @@ final class HoldHomePanel {
             lp.gravity = Gravity.BOTTOM;
             lp.setTitle("Glass hold-Home");
             service.getSystemService(WindowManager.class).addView(view, lp);
+            added = true;
             showing = true;
             view.setAlpha(0f);
             view.setTranslationY(px(24));
@@ -238,11 +245,13 @@ final class HoldHomePanel {
 
     private void removeView() {
         PanelView v = view;
+        boolean wasAdded = added;
         view = null;
+        added = false;
         if (v == null) return;
         try {
             v.animate().cancel();
-            if (v.isAttachedToWindow()) service.getSystemService(WindowManager.class).removeViewImmediate(v);
+            if (wasAdded) service.getSystemService(WindowManager.class).removeViewImmediate(v);
         } catch (RuntimeException e) {
             Log.w(TAG, "removeView", e);
         }
