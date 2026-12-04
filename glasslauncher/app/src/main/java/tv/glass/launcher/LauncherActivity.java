@@ -2389,6 +2389,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         uiPaused = true;
         stopClock();
         unregisterTimeReceiver();
+        unregisterNetworkCallback();   // onResume registers again and refreshes
+        unregisterBtReceiver();
         uiHandler.removeCallbacks(slideshowTick);   // stop slideshow rotation while backgrounded
         cancelAndRestoreIdleHide();                 // restore UI instantly, cancel timer
         // v1.5.x: if the drawer is open when we pause, persist any in-progress
