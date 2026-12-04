@@ -70,9 +70,10 @@ final class AppInfo {
     volatile ResolveInfo ri;
 
     /**
-     * Memoised, ellipsised label as drawn under the shelf cell — lazily
-     * computed and cached the first time any {@code CellView} binds this
-     * app, then reused by every subsequent bind.
+     * Memoised, ellipsised label as drawn under the All apps cell — lazily
+     * computed and cached the first time any {@code DrawerCell} binds this
+     * app, then reused by every subsequent bind. Home-row cells draw no
+     * label and never set it.
      *
      * <p>The truncation result is a pure function of the effective label,
      * shelf cell's width budget, label text size, and typeface. These inputs

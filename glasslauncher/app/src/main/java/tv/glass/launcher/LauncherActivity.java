@@ -2045,6 +2045,7 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // trace (no Crashlytics / Sentry / etc. — see CrashLogger javadoc).
         CrashLogger.install(this);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
+        appliedConfig = new Configuration(getResources().getConfiguration());
         DisplayMetrics dm = getResources().getDisplayMetrics();
         density = dm.density; screenW = dm.widthPixels; screenH = dm.heightPixels;
         TvGlassRim.backdrop = rimBackdrop;
@@ -2708,9 +2709,22 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         // some TV ROMs flashes the system home picker.
     }
 
+    /** The configuration the views were built for; see {@link #onConfigurationChanged}. */
+    private Configuration appliedConfig;
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
+        // Audit F8: menu rows and other text are set once in buildLayout, so a
+        // language or text-direction change rebuilds the activity. onPause
+        // saves the focused index and any drawer move before the rebuild.
+        int diff = appliedConfig != null ? appliedConfig.diff(newConfig) : 0;
+        appliedConfig = new Configuration(newConfig);
+        if ((diff & (ActivityInfo.CONFIG_LOCALE | ActivityInfo.CONFIG_LAYOUT_DIRECTION)) != 0) {
+            recreate();
+            return;
+        }
+        final int oldTileW = tileWpx, oldBannerH = bannerHpx;
         // Refresh display metrics. The activity declares configChanges so it
         // survives DPI/screen-size changes (HDMI swap on TV, system font scale
         // change, multi-window enter on tablet). Without this refresh, dp(...)
@@ -2720,6 +2734,14 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
         screenW = dm.widthPixels;
         screenH = dm.heightPixels;
         computeTileDims();   // re-fit the selected column count to the new screen width
+        // Pooled home and All apps cells copy the tile size in their
+        // constructors, so a new size needs new cells. A density change
+        // already recreates (density isn't in configChanges); a resolution
+        // change at the same density lands here.
+        if (tileWpx != oldTileW || bannerHpx != oldBannerH) {
+            recreate();
+            return;
+        }
         // Forward the new screen size into the wallpaper controller so its
         // next decode caps to the new dimensions (e.g. HDMI swap on TV
         // changes both screenW and screenH).
@@ -5593,15 +5615,11 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             private boolean suppressCenterUntilUp = false;
 
             private final Paint   phRing;
-            private final Paint   labelPaint;
             private final Paint   iconPaint;
-            private final TextPaint labelTp;
             private final int     bannerW;
             private final int     bannerH;
             private final float   bannerCorner;
             private final float   phStroke;
-            private final float   labelOffsetY;
-            private final float   labelMaxWInset;
             private final float   icyOffset;
             private final float   focusShadowZ;
             private final FocusSheen focusSheen;
@@ -5609,8 +5627,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             private Bitmap glowFor;
             private int glowColor;
             private final RectF   phRect       = new RectF();
-            private       String  labelStr     = "";
-            private       String  labelDisplay = "";
 
             // Pre-allocated focus-tween update listener — reused across every
             // focus animation so we don't churn a fresh lambda (with its
@@ -5627,8 +5643,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 bannerH        = bannerHpx;
                 bannerCorner   = tileCornerPx;
                 phStroke       = dp(1);
-                labelOffsetY   = bannerH / 2f + dp(16);  // label below the banner
-                labelMaxWInset = dp(6);
                 icyOffset      = At4kHomeLayout.centeredTop(cellH, bannerH) + bannerH / 2f;
                 focusShadowZ   = dp(FOCUS_SHADOW_Z_DP);
                 focusSheen     = new FocusSheen(bannerW, bannerH, bannerCorner, density);
@@ -5641,17 +5655,6 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 phRing.setStrokeWidth(phStroke);
 
                 iconPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-
-                labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                labelPaint.setColor(Color.WHITE);
-                labelPaint.setTextSize(dp(11));
-                labelPaint.setTypeface(InterFonts.semiBold());
-                labelPaint.setTextAlign(Paint.Align.CENTER);
-                labelPaint.setShadowLayer(dp(4), 0, dp(1), 0xCC000000);
-                labelPaint.setLetterSpacing(0.02f);
-
-
-                labelTp = new TextPaint(labelPaint);
 
                 setFocusable(true); setFocusableInTouchMode(true);
                 setClickable(true); setWillNotDraw(false);
@@ -6064,32 +6067,8 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             @Override public boolean iconTargetVisible() { return getVisibility() == View.VISIBLE; }
 
             void bind(AppInfo app, int index) {
-                boolean labelChanged = !app.label.equals(labelStr);
-                boundApp = app; boundIndex = index; labelStr = app.label;
+                boundApp = app; boundIndex = index;
                 setContentDescription(app.label);
-                if (labelChanged) {
-                    // Reuse the per-AppInfo memoised display label when one
-                    // sibling cell has already computed it. The width budget
-                    // (cell width − inset), the label text size, and the
-                    // typeface are constant for the activity's lifetime, so
-                    // the truncated string is byte-identical for every cell
-                    // that ever renders this app — only the first bind pays
-                    // the measure + (on overflow) the ellipsize allocation.
-                    // A recycled cell scrolling back onto an app it showed a
-                    // moment ago during a fling now reads the cache instead
-                    // of re-measuring + re-allocating on the scroll hot path.
-                    // {@link AppInfo#displayLabel} is cleared on a density /
-                    // font-scale change so the truncation stays correct.
-                    String disp = app.displayLabel;
-                    if (disp == null) {
-                        float maxW = bannerW - labelMaxWInset;
-                        disp = labelPaint.measureText(labelStr) > maxW
-                                ? TextUtils.ellipsize(labelStr, labelTp, maxW, TextUtils.TruncateAt.END).toString()
-                                : labelStr;
-                        app.displayLabel = disp;
-                    }
-                    labelDisplay = disp;
-                }
                 Bitmap cached = bannerCache != null ? bannerCache.get(app.packageName) : null;
                 if (cached != null) {
                     if (cached != iconBitmap) { iconBitmap = cached; invalidate(); }
