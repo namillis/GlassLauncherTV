@@ -8828,8 +8828,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
     }
 
     /** The Sleep timer page: Off and the timer choices, the running one
-     *  checked, and the time left under them. OK sets it and goes back to
-     *  the Control Center, where the tile shows the time left. */
+     *  checked, and the time left under them. It opens on Off. OK sets it
+     *  and goes back to the Control Center, where the tile shows the time
+     *  left. */
     private SettingsSheet.Page settingsSleepTimerPage() {
         SettingsSheet.Page page = new SettingsSheet.Page("sleep_timer", getString(R.string.cc_sleep_timer),
                 getString(R.string.settings_hint_choose), () -> {
@@ -8853,7 +8854,9 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
             }
             return rows;
         });
-        page.initialKey = "timer:" + HomeButtonService.sleepTimerMinutes();
+        // Off is focused even while a timer runs (its choice keeps the
+        // check), so cancelling it from the tile is one press of OK.
+        page.initialKey = "timer:0";
         page.iconRes = R.drawable.ic_cc_sleep_timer;
         return page;
     }
