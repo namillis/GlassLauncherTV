@@ -118,15 +118,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
   (tvOS leaves it cut off). The favorites plate is lifted a little above
   the background with its own thin rim, which takes the picture's color.
   The background behind the grid is a softer, more colorful blur of the
-  wallpaper. App names are Inter Medium, 23 px under the tile, and get a
-  soft dark patch only where the picture behind them is too bright for
-  white text (4.5:1 or more); over dark pictures nothing is drawn.
-- **Names on see-through banners stay readable.** A banner that is mostly
-  transparent with light text (its name drawn by the app itself) gets the
-  same soft dark patch behind its text in All apps. tvOS puts such banners
-  on a solid black tile instead. Opaque banners and dark text get nothing.
-  The patch is redrawn while the grid scrolls, so it matches wherever the
-  row comes to rest.
+  wallpaper. App names are Inter Medium, 23 px under the tile, in plain
+  white with no shadow or dark patch behind them, as on tvOS. Banners with
+  a see-through background also get nothing behind them. On a bright
+  wallpaper this white text is harder to read.
 - **Control Center shows names only.** The card is narrower (624 px, was
   816) with shorter tiles and rows, and the second lines are gone, except
   one status word on the network tile (Connected / Not connected), on

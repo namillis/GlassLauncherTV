@@ -94,30 +94,4 @@ public class TvGridTest {
         }
     }
 
-    @Test public void seeThroughInkFindsWhiteTextOnClearBannersOnly() {
-        int w = 20, h = 10;
-        int[] clear = new int[w * h];                       // all transparent
-        for (int x = 4; x < 12; x++) clear[5 * w + x] = 0xFFFFFFFF;   // white text
-        float[] ink = TvGlass.seeThroughInk(clear, w, h);
-        assertEquals(4f, ink[0], 0f);
-        assertEquals(5f, ink[1], 0f);
-        assertEquals(12f, ink[2], 0f);
-        assertEquals(6f, ink[3], 0f);
-        int[] card = new int[w * h];                        // opaque card, white text
-        java.util.Arrays.fill(card, 0xFF2A2A30);
-        for (int x = 4; x < 12; x++) card[5 * w + x] = 0xFFFFFFFF;
-        assertEquals(null, TvGlass.seeThroughInk(card, w, h));
-        int[] dark = new int[w * h];                        // clear, dark logo only
-        for (int x = 4; x < 12; x++) dark[5 * w + x] = 0xFF202020;
-        assertEquals(null, TvGlass.seeThroughInk(dark, w, h));
-    }
-
-    @Test public void labelScrimOnlyWhereNeeded() {
-        assertEquals(0f, TvGlass.gridLabelScrimAlpha(88, 88, 87), 0f);   // black art
-        float a = TvGlass.gridLabelScrimAlpha(255, 255, 255);
-        assertTrue(a > 0.3f);
-        double k = 1 - a;
-        double bg = TvGlass.relLum(255 * k, 255 * k, 255 * k);
-        assertTrue((1.05) / (bg + 0.05) >= TvGlass.CHECK_CONTRAST);
-    }
 }
