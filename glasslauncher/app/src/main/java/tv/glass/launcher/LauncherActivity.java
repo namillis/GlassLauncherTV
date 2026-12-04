@@ -8348,10 +8348,13 @@ public class LauncherActivity extends Activity implements HoldHomePanel.Source {
                 launchApp(app);
                 return true;
             }
-            // Mapped to an uninstalled package — clean up so the button
-            // does its own thing again.
-            keyMap.delete(keyCode);
-            saveKeyMap();
+            // Mapped to an uninstalled package: clean up so the button does
+            // its own thing again. Not while the app list is empty (still
+            // loading, or cleared by onTrimMemory): the app may be there.
+            if (!appList.isEmpty()) {
+                keyMap.delete(keyCode);
+                saveKeyMap();
+            }
             return false;
         }
         switch (value) {
