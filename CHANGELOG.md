@@ -5,7 +5,7 @@ All notable changes to Glass Launcher land here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] — 2026-12-04
+## [2.0.0] — 2026-12-07
 
 A tvOS-style redesign, a Control Center, and a Home button that works on
 Google TV without ADB.
